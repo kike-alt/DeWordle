@@ -70,8 +70,8 @@ pub enum AchievementsError {
 /// Names of the public entrypoints; hashed into `get_metadata().abi_hash`.
 /// Update this list (and bump the version) whenever the public ABI changes.
 const METADATA_DEFAULTS: MetadataDefaults = MetadataDefaults {
-    version: 2,
-    abi_descriptor: "define\nget_achievement_count\nget_definition\nget_metadata\nget_spec_metadata\nget_unlocked\ninit\nunlock\nupdate_metadata\nversion",
+    version: 3,
+    abi_descriptor: "define\nget_achievement_count\nget_definition\nget_metadata\nget_spec_metadata\nget_unlocked\nget_unlocked_at\ninit\nset_enabled\nunlock\nupdate_metadata\nversion",
     min_sdk_version: "0.1.0",
 };
 
@@ -210,6 +210,44 @@ impl AchievementsContract {
         env.storage().persistent().get(&DataKey::Unlocked(player, id))
     }
 
+    /// Unlock timestamp only, without requiring callers to decode the whole
+    /// `AchievementUnlock` record.
+    pub fn get_unlocked_at(env: Env, player: Address, id: Symbol) -> Option<u64> {
+        env.storage()
+            .persistent()
+            .get::<_, AchievementUnlock>(&DataKey::Unlocked(player, id))
+            .map(|unlock| unlock.unlocked_at)
+    }
+
+    /// Admin-only in-place toggle that preserves the definition's metric,
+    /// threshold and category.
+    pub fn set_enabled(env: Env, id: Symbol, enabled: bool) {
+        Self::require_admin(&env);
+        let key = DataKey::Definition(id.clone());
+        let mut stored: StoredDefinition = env
+            .storage()
+            .persistent()
+            .get(&key)
+            .unwrap_or_else(|| panic_with_error!(&env, AchievementsError::DefinitionNotFound));
+        stored.enabled = enabled;
+        env.storage().persistent().set(&key, &stored);
+
+        let category: Symbol = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Category(id.clone()))
+            .unwrap_or_else(|| Symbol::new(&env, DEFAULT_CATEGORY));
+        let definition = AchievementDefinition {
+            id: id.clone(),
+            metric: stored.metric,
+            threshold: stored.threshold,
+            enabled,
+            category,
+        };
+        env.events()
+            .publish((Symbol::new(&env, "definition_updated"), id), definition);
+    }
+
     /// Number of distinct achievements `player` has unlocked (0 if none).
     pub fn get_unlocked_count(env: Env, player: Address) -> u32 {
         env.storage()
@@ -263,7 +301,7 @@ impl AchievementsContract {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use soroban_sdk::testutils::Address as _;
+    use soroban_sdk::testutils::{Address as _, Ledger as _};
 
     fn setup() -> (Env, Address, Address) {
         let env = Env::default();
@@ -410,5 +448,65 @@ mod tests {
         // Redefining an existing id does not increment.
         define_achievement(&env, &client, "b");
         assert_eq!(client.get_achievement_count(), 3);
+    }
+
+    #[test]
+    fn set_enabled_toggles_only_the_enabled_flag() {
+        use soroban_sdk::testutils::Events as _;
+
+        let (env, _, contract_id) = setup();
+        let client = AchievementsContractClient::new(&env, &contract_id);
+        define_achievement(&env, &client, "first");
+        let id = Symbol::new(&env, "first");
+
+        let before = client.get_definition(&id).unwrap();
+        client.set_enabled(&id, &false);
+        let after = client.get_definition(&id).unwrap();
+        assert!(!after.enabled);
+        assert_eq!(after.metric, before.metric);
+        assert_eq!(after.threshold, before.threshold);
+        assert_eq!(after.category, before.category);
+
+        let events = env.events().all();
+        let (_, topics, _) = events.get(events.len() - 1).unwrap();
+        assert_eq!(topics.get(0).unwrap(), Symbol::new(&env, "definition_updated").into());
+        assert_eq!(topics.get(1).unwrap(), id.into());
+    }
+
+    #[test]
+    #[should_panic]
+    fn set_enabled_on_missing_definition_panics() {
+        let (env, _, contract_id) = setup();
+        let client = AchievementsContractClient::new(&env, &contract_id);
+        client.set_enabled(&Symbol::new(&env, "missing"), &true);
+    }
+
+    #[test]
+    fn set_enabled_requires_admin_auth() {
+        let (env, _, contract_id) = setup();
+        let client = AchievementsContractClient::new(&env, &contract_id);
+        define_achievement(&env, &client, "first");
+
+        env.set_auths(&[]);
+        assert!(client.try_set_enabled(&Symbol::new(&env, "first"), &false).is_err());
+    }
+
+    #[test]
+    fn get_unlocked_at_matches_the_ledger_timestamp() {
+        let (env, _, contract_id) = setup();
+        let client = AchievementsContractClient::new(&env, &contract_id);
+        let player = Address::generate(&env);
+        let id = Symbol::new(&env, "first");
+        define_achievement(&env, &client, "first");
+
+        assert_eq!(client.get_unlocked_at(&player, &id), None);
+        env.ledger().set_timestamp(1_700_000_000);
+        client.unlock(&player, &id, &1);
+        assert_eq!(client.get_unlocked_at(&player, &id), Some(1_700_000_000));
+
+        // The view does not require authentication.
+        env.set_auths(&[]);
+        assert_eq!(client.get_unlocked_at(&player, &id), Some(1_700_000_000));
+        assert_eq!(client.get_unlocked_at(&Address::generate(&env), &id), None);
     }
 }
