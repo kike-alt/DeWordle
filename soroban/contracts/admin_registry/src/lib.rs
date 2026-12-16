@@ -13,6 +13,10 @@ enum DataKey {
     Role(Symbol, Address),
     /// WASM hash staged for a contract key but not yet applied.
     UpgradeProposal(Symbol),
+    /// Number of enabled members for a role.
+    RoleMemberCount(Symbol),
+    /// Candidate awaiting acceptance in a two-step admin rotation.
+    PendingAdmin,
 }
 
 #[derive(Clone)]
@@ -46,8 +50,8 @@ pub fn validate_address(env: &Env, address: &Address) {
 /// Names of the public entrypoints; hashed into `get_metadata().abi_hash`.
 /// Update this list (and bump the version) whenever the public ABI changes.
 const METADATA_DEFAULTS: MetadataDefaults = MetadataDefaults {
-    version: 3,
-    abi_descriptor: "get_admin\nget_contract\nget_metadata\nget_upgrade_proposal\nhas_role\ninit\nset_contract\nset_role\nstage_upgrade\nupdate_metadata\nverify_authorized\nversion",
+    version: 4,
+    abi_descriptor: "accept_admin\nget_admin\nget_contract\nget_metadata\nget_pending_admin\nget_role_count\nget_upgrade_proposal\nhas_role\ninit\nnominate_admin\nset_contract\nset_role\nstage_upgrade\nupdate_metadata\nverify_authorized\nversion",
     min_sdk_version: "0.1.0",
 };
 
@@ -104,9 +108,23 @@ impl AdminRegistryContract {
     pub fn set_role(env: Env, role: Symbol, member: Address, enabled: bool) {
         Self::require_admin(&env);
         validate_address(&env, &member);
-        env.storage()
-            .persistent()
-            .set(&DataKey::Role(role.clone(), member.clone()), &enabled);
+        let role_key = DataKey::Role(role.clone(), member.clone());
+        let previous: bool = env.storage().persistent().get(&role_key).unwrap_or(false);
+        env.storage().persistent().set(&role_key, &enabled);
+
+        let count_key = DataKey::RoleMemberCount(role.clone());
+        if enabled && !previous {
+            let count: u32 = env.storage().persistent().get(&count_key).unwrap_or(0);
+            env.storage()
+                .persistent()
+                .set(&count_key, &count.saturating_add(1));
+        } else if !enabled && previous {
+            let count: u32 = env.storage().persistent().get(&count_key).unwrap_or(0);
+            env.storage()
+                .persistent()
+                .set(&count_key, &count.saturating_sub(1));
+        }
+
         env.events().publish((Symbol::new(&env, "role_set"), role, member), enabled);
     }
 
@@ -117,11 +135,46 @@ impl AdminRegistryContract {
             .unwrap_or(false)
     }
 
+    /// Number of addresses currently enabled for `role`.
+    pub fn get_role_count(env: Env, role: Symbol) -> u32 {
+        env.storage()
+            .persistent()
+            .get(&DataKey::RoleMemberCount(role))
+            .unwrap_or(0)
+    }
+
     pub fn get_admin(env: Env) -> Address {
         env.storage()
             .instance()
             .get(&DataKey::Admin)
             .unwrap_or_else(|| panic_with_error!(&env, AdminRegistryError::NotInitialized))
+    }
+
+    /// First step of admin rotation: the current admin nominates a candidate.
+    pub fn nominate_admin(env: Env, new_admin: Address) {
+        Self::require_admin(&env);
+        validate_address(&env, &new_admin);
+        env.storage().instance().set(&DataKey::PendingAdmin, &new_admin);
+        env.events()
+            .publish((Symbol::new(&env, "admin_nominated"),), new_admin);
+    }
+
+    pub fn get_pending_admin(env: Env) -> Option<Address> {
+        env.storage().instance().get(&DataKey::PendingAdmin)
+    }
+
+    /// Second step of admin rotation: only the nominee can accept.
+    pub fn accept_admin(env: Env) {
+        let pending: Address = env
+            .storage()
+            .instance()
+            .get(&DataKey::PendingAdmin)
+            .unwrap_or_else(|| panic_with_error!(&env, AdminRegistryError::Unauthorized));
+        pending.require_auth();
+        env.storage().instance().set(&DataKey::Admin, &pending);
+        env.storage().instance().remove(&DataKey::PendingAdmin);
+        env.events()
+            .publish((Symbol::new(&env, "admin_accepted"),), pending);
     }
 
     /// Version, ABI hash and minimum SDK version, for compatibility checks.
@@ -277,5 +330,66 @@ mod tests {
         let client = AdminRegistryContractClient::new(&env, &contract_id);
         client.init(&admin);
         client.stage_upgrade(&Symbol::new(&env, "core_game"), &BytesN::from_array(&env, &[1u8; 32]));
+    }
+
+    #[test]
+    fn role_counts_track_enable_disable_transitions() {
+        let (env, _admin, contract_id) = setup();
+        let client = AdminRegistryContractClient::new(&env, &contract_id);
+        let operator = Symbol::new(&env, "operator");
+        let oracle = Symbol::new(&env, "oracle");
+        let alice = Address::generate(&env);
+        let bob = Address::generate(&env);
+
+        assert_eq!(client.get_role_count(&operator), 0);
+        client.set_role(&operator, &alice, &true);
+        assert_eq!(client.get_role_count(&operator), 1);
+        client.set_role(&operator, &alice, &true);
+        assert_eq!(client.get_role_count(&operator), 1, "no double-count");
+        client.set_role(&operator, &bob, &true);
+        assert_eq!(client.get_role_count(&operator), 2);
+        client.set_role(&operator, &alice, &false);
+        assert_eq!(client.get_role_count(&operator), 1);
+        client.set_role(&operator, &alice, &false);
+        assert_eq!(client.get_role_count(&operator), 1, "no underflow");
+
+        assert_eq!(client.get_role_count(&oracle), 0);
+        client.set_role(&oracle, &alice, &true);
+        assert_eq!(client.get_role_count(&oracle), 1);
+        assert_eq!(client.get_role_count(&operator), 1, "roles stay independent");
+    }
+
+    #[test]
+    fn two_step_admin_rotation_nominates_then_accepts() {
+        let (env, old_admin, contract_id) = setup();
+        let client = AdminRegistryContractClient::new(&env, &contract_id);
+        let new_admin = Address::generate(&env);
+
+        assert_eq!(client.get_pending_admin(), None);
+        client.nominate_admin(&new_admin);
+        assert_eq!(client.get_pending_admin(), Some(new_admin.clone()));
+        assert_eq!(client.get_admin(), old_admin, "admin changes only on accept");
+
+        client.accept_admin();
+        assert_eq!(client.get_admin(), new_admin);
+        assert_eq!(client.get_pending_admin(), None);
+    }
+
+    #[test]
+    #[should_panic]
+    fn accept_admin_without_a_nomination_panics() {
+        let (env, _, contract_id) = setup();
+        let client = AdminRegistryContractClient::new(&env, &contract_id);
+        client.accept_admin();
+    }
+
+    #[test]
+    fn accept_admin_requires_the_pending_admin_signature() {
+        let (env, _, contract_id) = setup();
+        let client = AdminRegistryContractClient::new(&env, &contract_id);
+        client.nominate_admin(&Address::generate(&env));
+
+        env.set_auths(&[]);
+        assert!(client.try_accept_admin().is_err());
     }
 }
