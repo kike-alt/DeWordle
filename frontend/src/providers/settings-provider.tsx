@@ -16,6 +16,7 @@ type GameSettings = {
   showDifficultyBadge: boolean;
   /** Guesses must reuse every revealed correct/present letter (#1426). */
   hardMode: boolean;
+  highContrast: boolean;
 };
 
 type SettingsContextValue = GameSettings & {
@@ -23,6 +24,7 @@ type SettingsContextValue = GameSettings & {
   setSoundEffects: (enabled: boolean) => void;
   setShowDifficultyBadge: (enabled: boolean) => void;
   setHardMode: (enabled: boolean) => void;
+  setHighContrast: (enabled: boolean) => void;
 };
 
 const STORAGE_KEY = "dewordle-settings";
@@ -32,6 +34,7 @@ const defaults: GameSettings = {
   soundEffects: false,
   showDifficultyBadge: true,
   hardMode: false,
+  highContrast: false,
 };
 
 function loadSettings(): GameSettings {
@@ -74,6 +77,23 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     }
   }, [settings.colorBlindMode]);
 
+  useEffect(() => {
+    const root = document.documentElement;
+    if (settings.highContrast) {
+      root.setAttribute("data-high-contrast", "true");
+    } else {
+      root.removeAttribute("data-high-contrast");
+    }
+  }, [settings.highContrast]);
+
+  const setHighContrast = useCallback((enabled: boolean) => {
+    setSettings((prev) => {
+      const next = { ...prev, highContrast: enabled };
+      persistSettings(next);
+      return next;
+    });
+  }, []);
+
   const setColorBlindMode = useCallback((enabled: boolean) => {
     setSettings((prev) => {
       const next = { ...prev, colorBlindMode: enabled };
@@ -113,8 +133,9 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       setSoundEffects,
       setShowDifficultyBadge,
       setHardMode,
+      setHighContrast,
     }),
-    [settings, setColorBlindMode, setSoundEffects, setShowDifficultyBadge, setHardMode],
+    [settings, setColorBlindMode, setSoundEffects, setShowDifficultyBadge, setHardMode, setHighContrast],
   );
 
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;

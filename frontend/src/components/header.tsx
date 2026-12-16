@@ -18,6 +18,7 @@ import { useOnboarding } from '@/hooks/useOnboarding';
 import { MobileMenu } from './MobileMenu';
 import { HeaderSyncStatus } from './HeaderSyncStatus';
 import { ThemeToggle } from './ThemeToggle';
+import { SettingsPanel } from './SettingsPanel';
 import { PlayerProfileCard } from './PlayerProfileCard';
 import { StreakBadge } from './StreakBadge';
 import { useWalletContext } from '@/providers/stellar-wallet-provider';
@@ -102,6 +103,24 @@ export default function Header() {
         <div className="hidden md:flex">
           <ActiveNetworkBadge />
         </div>
+        <Popover>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              className="hidden md:block rounded-full px-3 py-1 text-sm text-gray-400 hover:text-white focus:outline-none focus:ring-2 focus:ring-white/60"
+            >
+              Settings
+            </button>
+          </PopoverTrigger>
+          <PopoverContent>
+            <SettingsPanel />
+          </PopoverContent>
+        </Popover>
+        {!isAuthenticated && (
+          <div className="hidden md:flex">
+            <ThemeToggle />
+          </div>
+        )}
         {isAuthenticated && (
           <div className="hidden md:flex gap-4 items-center">
             <HeaderSyncStatus enabled={isAuthenticated} />
