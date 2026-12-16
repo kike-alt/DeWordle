@@ -17,6 +17,8 @@ use soroban_sdk::{
 use soroban_sdk::xdr::ToXdr;
 
 const MAX_ATTEMPTS_LIMIT: u32 = 20;
+/// Contract-wide fallback used until an admin sets a different default.
+pub const DEFAULT_MAX_ATTEMPTS: u32 = 6;
 /// A new session nonce must be within this distance of the highest nonce the
 /// player has used, so nonces cannot be pre-generated arbitrarily far ahead
 /// and old nonce records can be pruned once they fall behind the window.
@@ -45,6 +47,10 @@ enum DataKey {
     /// Granular flags: pausing guesses leaves reads (and sessions) available.
     PauseGuesses,
     PauseSessions,
+    /// Set when a player starts a session for a given day.
+    PlayerDayPlayed(Address, u32),
+    /// Admin-configured fallback max attempts, stored in instance storage.
+    DefaultMaxAttempts,
 }
 
 #[derive(Clone)]
@@ -79,8 +85,8 @@ pub struct GameConfig {
 /// Names of the public entrypoints; hashed into `get_metadata().abi_hash`.
 /// Update this list (and bump the version) whenever the public ABI changes.
 const METADATA_DEFAULTS: MetadataDefaults = MetadataDefaults {
-    version: 3,
-    abi_descriptor: "create_session\nfinalize_session\nget_day_config\nget_game_config\nget_metadata\nget_rotate_schedule\nget_session\nget_streak\ninit\nis_nonce_used\nis_paused\nis_subsystem_paused\npause\npause_subsystem\nset_day_config\nset_rotate_schedule\nsubmit_guess\nupdate_metadata\nversion",
+    version: 4,
+    abi_descriptor: "create_session\nfinalize_session\nget_day_config\nget_default_max_attempts\nget_game_config\nget_metadata\nget_rotate_schedule\nget_session\nget_streak\nhas_session_for_day\ninit\nis_nonce_used\nis_paused\nis_subsystem_paused\npause\npause_subsystem\nset_day_config\nset_default_max_attempts\nset_rotate_schedule\nsubmit_guess\nupdate_metadata\nversion",
     min_sdk_version: "0.1.0",
 };
 
@@ -279,6 +285,10 @@ impl CoreGameContract {
             .persistent()
             .set(&DataKey::Session(session_id.clone()), &session);
         env.storage().persistent().set(&nonce_key, &true);
+        env.storage().persistent().set(
+            &DataKey::PlayerDayPlayed(player.clone(), day_id),
+            &true,
+        );
 
         env.events().publish(
             (Symbol::new(&env, "session"), Symbol::new(&env, "started"), player, day_id),
@@ -398,6 +408,34 @@ impl CoreGameContract {
 
     pub fn get_day_config(env: Env, day_id: u32) -> DayConfig {
         Self::get_day_config_internal(&env, day_id)
+    }
+
+    /// Read-only helper: whether `player` has already started a session for
+    /// `day_id`. No auth and no state mutation.
+    pub fn has_session_for_day(env: Env, player: Address, day_id: u32) -> bool {
+        env.storage()
+            .persistent()
+            .get(&DataKey::PlayerDayPlayed(player, day_id))
+            .unwrap_or(false)
+    }
+
+    /// Contract-wide fallback for max attempts, defaulting to six.
+    pub fn get_default_max_attempts(env: Env) -> u32 {
+        env.storage()
+            .instance()
+            .get(&DataKey::DefaultMaxAttempts)
+            .unwrap_or(DEFAULT_MAX_ATTEMPTS)
+    }
+
+    /// Admin-only override of the contract-wide max-attempts default.
+    pub fn set_default_max_attempts(env: Env, max_attempts: u32) {
+        require_admin(&env);
+        if max_attempts == 0 || max_attempts > MAX_ATTEMPTS_LIMIT {
+            panic_with_error!(&env, CoreGameError::InvalidMaxAttempts);
+        }
+        env.storage()
+            .instance()
+            .set(&DataKey::DefaultMaxAttempts, &max_attempts);
     }
 
     pub fn get_streak(env: Env, player: Address) -> PlayerStreak {
