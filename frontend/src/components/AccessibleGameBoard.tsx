@@ -75,6 +75,7 @@ export function AccessibleGameBoard({
     () => generateBoardSummary(currentRow, rows.length, guessesUsed, maxGuesses),
     [currentRow, rows.length, guessesUsed, maxGuesses],
   );
+  const attemptNumber = Math.min(guessesUsed + 1, maxGuesses);
   const category = practiceWord
     ? wordMetadata?.[practiceWord.toLowerCase()]?.category?.trim()
     : undefined;
@@ -131,6 +132,16 @@ export function AccessibleGameBoard({
           )}
         </div>
       )}
+      <div className="mb-3 flex justify-center">
+        <span
+          data-testid="attempts-indicator"
+          aria-live="polite"
+          aria-atomic="true"
+          className="rounded-full border border-primary-700/60 px-3 py-1 text-sm text-primary-100"
+        >
+          Attempt {attemptNumber} of {maxGuesses}
+        </span>
+      </div>
       <div role="grid" aria-label="Wordle game board" aria-rowcount={rows.length}>
         {rows.map((row, rowIndex) => (
           <div
