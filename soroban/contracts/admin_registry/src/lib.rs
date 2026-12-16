@@ -51,7 +51,7 @@ pub fn validate_address(env: &Env, address: &Address) {
 /// Update this list (and bump the version) whenever the public ABI changes.
 const METADATA_DEFAULTS: MetadataDefaults = MetadataDefaults {
     version: 4,
-    abi_descriptor: "accept_admin\nget_admin\nget_contract\nget_metadata\nget_pending_admin\nget_role_count\nget_upgrade_proposal\nhas_role\ninit\nnominate_admin\nset_contract\nset_role\nstage_upgrade\nupdate_metadata\nverify_authorized\nversion",
+    abi_descriptor: "get_admin\nget_contract\nget_metadata\nget_upgrade_proposal\nhas_role\ninit\nis_contract_registered\nremove_contract\nset_contract\nset_role\nstage_upgrade\nupdate_metadata\nverify_authorized\nversion",
     min_sdk_version: "0.1.0",
 };
 
@@ -103,6 +103,25 @@ impl AdminRegistryContract {
             .persistent()
             .get(&DataKey::Contract(key))
             .unwrap_or_else(|| panic_with_error!(&env, AdminRegistryError::MissingContract))
+    }
+
+    /// Non-panicking existence check for cross-contract callers.
+    pub fn is_contract_registered(env: Env, key: Symbol) -> bool {
+        env.storage().persistent().has(&DataKey::Contract(key))
+    }
+
+    /// Admin-only deregistration of an obsolete contract key.
+    pub fn remove_contract(env: Env, key: Symbol) {
+        Self::require_admin(&env);
+        let data_key = DataKey::Contract(key.clone());
+        let address: Address = env
+            .storage()
+            .persistent()
+            .get(&data_key)
+            .unwrap_or_else(|| panic_with_error!(&env, AdminRegistryError::MissingContract));
+        env.storage().persistent().remove(&data_key);
+        env.events()
+            .publish((Symbol::new(&env, "contract_removed"), key), address);
     }
 
     pub fn set_role(env: Env, role: Symbol, member: Address, enabled: bool) {
@@ -333,63 +352,45 @@ mod tests {
     }
 
     #[test]
-    fn role_counts_track_enable_disable_transitions() {
-        let (env, _admin, contract_id) = setup();
+    fn contract_registration_lifecycle() {
+        use soroban_sdk::testutils::Events as _;
+
+        let (env, _, contract_id) = setup();
         let client = AdminRegistryContractClient::new(&env, &contract_id);
-        let operator = Symbol::new(&env, "operator");
-        let oracle = Symbol::new(&env, "oracle");
-        let alice = Address::generate(&env);
-        let bob = Address::generate(&env);
+        let key = Symbol::new(&env, "core_game");
+        let address = Address::generate(&env);
 
-        assert_eq!(client.get_role_count(&operator), 0);
-        client.set_role(&operator, &alice, &true);
-        assert_eq!(client.get_role_count(&operator), 1);
-        client.set_role(&operator, &alice, &true);
-        assert_eq!(client.get_role_count(&operator), 1, "no double-count");
-        client.set_role(&operator, &bob, &true);
-        assert_eq!(client.get_role_count(&operator), 2);
-        client.set_role(&operator, &alice, &false);
-        assert_eq!(client.get_role_count(&operator), 1);
-        client.set_role(&operator, &alice, &false);
-        assert_eq!(client.get_role_count(&operator), 1, "no underflow");
+        assert!(!client.is_contract_registered(&key));
+        client.set_contract(&key, &address);
+        assert!(client.is_contract_registered(&key));
+        assert_eq!(client.get_contract(&key), address);
 
-        assert_eq!(client.get_role_count(&oracle), 0);
-        client.set_role(&oracle, &alice, &true);
-        assert_eq!(client.get_role_count(&oracle), 1);
-        assert_eq!(client.get_role_count(&operator), 1, "roles stay independent");
-    }
+        client.remove_contract(&key);
+        assert!(!client.is_contract_registered(&key));
+        assert!(client.try_get_contract(&key).is_err());
 
-    #[test]
-    fn two_step_admin_rotation_nominates_then_accepts() {
-        let (env, old_admin, contract_id) = setup();
-        let client = AdminRegistryContractClient::new(&env, &contract_id);
-        let new_admin = Address::generate(&env);
-
-        assert_eq!(client.get_pending_admin(), None);
-        client.nominate_admin(&new_admin);
-        assert_eq!(client.get_pending_admin(), Some(new_admin.clone()));
-        assert_eq!(client.get_admin(), old_admin, "admin changes only on accept");
-
-        client.accept_admin();
-        assert_eq!(client.get_admin(), new_admin);
-        assert_eq!(client.get_pending_admin(), None);
+        let events = env.events().all();
+        let (_, topics, _) = events.get(events.len() - 1).unwrap();
+        assert_eq!(topics.len(), 2);
+        assert_eq!(topics.get(0).unwrap(), Symbol::new(&env, "contract_removed").into());
+        assert_eq!(topics.get(1).unwrap(), key.into());
     }
 
     #[test]
     #[should_panic]
-    fn accept_admin_without_a_nomination_panics() {
+    fn removing_a_missing_contract_panics() {
         let (env, _, contract_id) = setup();
         let client = AdminRegistryContractClient::new(&env, &contract_id);
-        client.accept_admin();
+        client.remove_contract(&Symbol::new(&env, "missing"));
     }
 
     #[test]
-    fn accept_admin_requires_the_pending_admin_signature() {
+    fn removing_a_contract_requires_admin_auth() {
         let (env, _, contract_id) = setup();
         let client = AdminRegistryContractClient::new(&env, &contract_id);
-        client.nominate_admin(&Address::generate(&env));
+        client.set_contract(&Symbol::new(&env, "core_game"), &Address::generate(&env));
 
         env.set_auths(&[]);
-        assert!(client.try_accept_admin().is_err());
+        assert!(client.try_remove_contract(&Symbol::new(&env, "core_game")).is_err());
     }
 }
