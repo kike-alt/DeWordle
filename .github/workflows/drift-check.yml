@@ -36,3 +36,9 @@ jobs:
 
       - name: Run Drift Reporter
         run: ./scripts/check-drift.sh
+
+      - name: Check .env.docker.example parity
+        run: node scripts/generate-env-examples.js --check
+
+      - name: Check migration order
+        run: node scripts/check-migration-order.js

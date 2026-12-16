@@ -19,7 +19,7 @@
 
 const fs = require("fs");
 const path = require("path");
-const { ENV_DEFINITIONS } = require("./env-definitions");
+const { ENV_DEFINITIONS, DOCKER_ONLY_KEYS, DOCKER_EXCLUDED_KEYS } = require("./env-definitions");
 
 // Map of service name to its .env.example file path
 const SERVICE_PATHS = {
@@ -160,7 +160,31 @@ function runEnvGenerator({ validate = false, fix = false }) {
   return { ok: allOk, results };
 }
 
+/** Compares the keys in a compose env template with the definitions. */
+function checkDockerExample(filePath) {
+  const { exists, variables } = parseExistingEnvFile(filePath);
+  const defined = new Set(Object.values(ENV_DEFINITIONS).flat().map((d) => d.key));
+  const excluded = new Set(DOCKER_EXCLUDED_KEYS);
+  const required = [...new Set([...defined, ...DOCKER_ONLY_KEYS])].filter((key) => !excluded.has(key));
+  const known = new Set([...defined, ...DOCKER_ONLY_KEYS]);
+
+  const missing = required.filter((key) => !variables.has(key));
+  const stale = [...variables.keys()].filter((key) => !known.has(key));
+  return { ok: exists && missing.length === 0 && stale.length === 0, missing, stale };
+}
+
 if (require.main === module) {
+  if (process.argv.includes("--check")) {
+    const { ok, missing, stale } = checkDockerExample(path.join(process.cwd(), ".env.docker.example"));
+    if (ok) {
+      console.log(".env.docker.example matches env-definitions.js");
+      process.exit(0);
+    }
+    for (const key of missing) console.error(`Missing from .env.docker.example: ${key}`);
+    for (const key of stale) console.error(`Not defined in env-definitions.js: ${key}`);
+    process.exit(1);
+  }
+
   const validate = process.argv.includes("--validate");
   const fix = process.argv.includes("--fix");
   const json = process.argv.includes("--json");
@@ -206,4 +230,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { runEnvGenerator, generateEnvExampleContent, parseExistingEnvFile, compareVariables };
+module.exports = { checkDockerExample, runEnvGenerator, generateEnvExampleContent, parseExistingEnvFile, compareVariables };
