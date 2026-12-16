@@ -13,6 +13,10 @@ enum DataKey {
     Role(Symbol, Address),
     /// WASM hash staged for a contract key but not yet applied.
     UpgradeProposal(Symbol),
+    /// Number of enabled members for a role.
+    RoleMemberCount(Symbol),
+    /// Candidate awaiting acceptance in a two-step admin rotation.
+    PendingAdmin,
 }
 
 #[derive(Clone)]
@@ -123,9 +127,23 @@ impl AdminRegistryContract {
     pub fn set_role(env: Env, role: Symbol, member: Address, enabled: bool) {
         Self::require_admin(&env);
         validate_address(&env, &member);
-        env.storage()
-            .persistent()
-            .set(&DataKey::Role(role.clone(), member.clone()), &enabled);
+        let role_key = DataKey::Role(role.clone(), member.clone());
+        let previous: bool = env.storage().persistent().get(&role_key).unwrap_or(false);
+        env.storage().persistent().set(&role_key, &enabled);
+
+        let count_key = DataKey::RoleMemberCount(role.clone());
+        if enabled && !previous {
+            let count: u32 = env.storage().persistent().get(&count_key).unwrap_or(0);
+            env.storage()
+                .persistent()
+                .set(&count_key, &count.saturating_add(1));
+        } else if !enabled && previous {
+            let count: u32 = env.storage().persistent().get(&count_key).unwrap_or(0);
+            env.storage()
+                .persistent()
+                .set(&count_key, &count.saturating_sub(1));
+        }
+
         env.events().publish((Symbol::new(&env, "role_set"), role, member), enabled);
     }
 
@@ -136,11 +154,46 @@ impl AdminRegistryContract {
             .unwrap_or(false)
     }
 
+    /// Number of addresses currently enabled for `role`.
+    pub fn get_role_count(env: Env, role: Symbol) -> u32 {
+        env.storage()
+            .persistent()
+            .get(&DataKey::RoleMemberCount(role))
+            .unwrap_or(0)
+    }
+
     pub fn get_admin(env: Env) -> Address {
         env.storage()
             .instance()
             .get(&DataKey::Admin)
             .unwrap_or_else(|| panic_with_error!(&env, AdminRegistryError::NotInitialized))
+    }
+
+    /// First step of admin rotation: the current admin nominates a candidate.
+    pub fn nominate_admin(env: Env, new_admin: Address) {
+        Self::require_admin(&env);
+        validate_address(&env, &new_admin);
+        env.storage().instance().set(&DataKey::PendingAdmin, &new_admin);
+        env.events()
+            .publish((Symbol::new(&env, "admin_nominated"),), new_admin);
+    }
+
+    pub fn get_pending_admin(env: Env) -> Option<Address> {
+        env.storage().instance().get(&DataKey::PendingAdmin)
+    }
+
+    /// Second step of admin rotation: only the nominee can accept.
+    pub fn accept_admin(env: Env) {
+        let pending: Address = env
+            .storage()
+            .instance()
+            .get(&DataKey::PendingAdmin)
+            .unwrap_or_else(|| panic_with_error!(&env, AdminRegistryError::Unauthorized));
+        pending.require_auth();
+        env.storage().instance().set(&DataKey::Admin, &pending);
+        env.storage().instance().remove(&DataKey::PendingAdmin);
+        env.events()
+            .publish((Symbol::new(&env, "admin_accepted"),), pending);
     }
 
     /// Version, ABI hash and minimum SDK version, for compatibility checks.
