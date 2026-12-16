@@ -79,8 +79,8 @@ pub struct GameConfig {
 /// Names of the public entrypoints; hashed into `get_metadata().abi_hash`.
 /// Update this list (and bump the version) whenever the public ABI changes.
 const METADATA_DEFAULTS: MetadataDefaults = MetadataDefaults {
-    version: 3,
-    abi_descriptor: "create_session\nfinalize_session\nget_day_config\nget_game_config\nget_metadata\nget_rotate_schedule\nget_session\nget_streak\ninit\nis_nonce_used\nis_paused\nis_subsystem_paused\npause\npause_subsystem\nset_day_config\nset_rotate_schedule\nsubmit_guess\nupdate_metadata\nversion",
+    version: 4,
+    abi_descriptor: "create_session\nfinalize_session\nget_day_config\nget_game_config\nget_metadata\nget_rotate_schedule\nget_session\nget_streak\ninit\nis_day_open\nis_nonce_used\nis_paused\nis_subsystem_paused\npause\npause_subsystem\nset_day_config\nset_rotate_schedule\nsubmit_guess\nunpublish_day\nupdate_metadata\nversion",
     min_sdk_version: "0.1.0",
 };
 
@@ -398,6 +398,33 @@ impl CoreGameContract {
 
     pub fn get_day_config(env: Env, day_id: u32) -> DayConfig {
         Self::get_day_config_internal(&env, day_id)
+    }
+
+    /// Non-panicking view: whether `day_id` is published and still open.
+    pub fn is_day_open(env: Env, day_id: u32) -> bool {
+        let config: Option<DayConfig> = env
+            .storage()
+            .persistent()
+            .get(&DataKey::DayConfig(day_id));
+        match config {
+            Some(config) => config.published && env.ledger().timestamp() <= config.closes_at,
+            None => false,
+        }
+    }
+
+    /// Admin-only emergency rollback for a single day. Unpublishing rejects
+    /// new sessions without disturbing any other configured day.
+    pub fn unpublish_day(env: Env, day_id: u32) {
+        require_admin(&env);
+        let mut config = Self::get_day_config_internal(&env, day_id);
+        config.published = false;
+        env.storage()
+            .persistent()
+            .set(&DataKey::DayConfig(day_id), &config);
+        env.events().publish(
+            (Symbol::new(&env, "day"), Symbol::new(&env, "unpublished"), day_id),
+            config,
+        );
     }
 
     pub fn get_streak(env: Env, player: Address) -> PlayerStreak {

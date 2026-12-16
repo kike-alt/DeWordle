@@ -15,7 +15,7 @@ fn setup() -> (Env, Address, CoreGameContractClient<'static>) {
 fn metadata_is_readable_before_and_after_init() {
     let (env, _id, client) = setup();
     let before = client.get_metadata();
-    assert_eq!(before.version, 3);
+    assert_eq!(before.version, 4);
     assert_eq!(before.min_sdk_version, String::from_str(&env, "0.1.0"));
 
     client.init(&Address::generate(&env));
@@ -56,5 +56,5 @@ fn update_requires_initialisation_and_admin_auth() {
     let sdk = String::from_str(&env, "9.9.9");
     // Not initialised, so there is no admin: the call must fail.
     assert!(client.try_update_metadata(&9, &hash, &sdk).is_err());
-    assert_eq!(client.get_metadata().version, 3);
+    assert_eq!(client.get_metadata().version, 4);
 }
