@@ -9,3 +9,4 @@ export * from "./rewards-client";
 export * from "./achievements-client";
 export * from "./admin-registry-client";
 export * from "./contract-compat";
+export { parseEventsBatch, type ParseError } from "./event-parser";

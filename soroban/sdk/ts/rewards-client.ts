@@ -15,6 +15,12 @@ export interface ClaimSimulation {
   fee: string;
 }
 
+export interface PlayerStats {
+  gamesWon: number;
+  tokensEarned: bigint;
+  rank: number;
+}
+
 export class RewardsClient {
   private readonly server: Server;
   private readonly compat: CompatibilityGuard;
@@ -55,6 +61,39 @@ export class RewardsClient {
     });
 
     return simulateAndAssemble({ server: this.server, tx });
+  }
+
+  /**
+   * Reads `get_player_stats` through a simulation. A missing entry or an
+   * uninitialized contract yields zeroed stats; other failures are rethrown.
+   */
+  async getPlayerStatsSafe(player: string): Promise<PlayerStats> {
+    const empty: PlayerStats = { gamesWon: 0, tokensEarned: 0n, rank: 0 };
+    try {
+      await this.compat.ensure();
+      const tx = await buildContractTx({
+        server: this.server,
+        source: new Account(READ_ONLY_SOURCE_KEY, "0"),
+        network: this.network,
+        contractId: this.contractId,
+        method: "get_player_stats",
+        args: [new Address(player).toScVal()],
+      });
+      const { simulated } = await simulateAndAssemble({ server: this.server, tx });
+      const retval = (simulated as { result?: { retval: xdr.ScVal } }).result?.retval;
+      const native = retval ? scValToNative(retval) : null;
+      if (!native) return empty;
+      return {
+        gamesWon: Number(native.games_won ?? 0),
+        tokensEarned: BigInt(native.tokens_earned ?? 0),
+        rank: Number(native.rank ?? 0),
+      };
+    } catch (error) {
+      if (error instanceof Error && /Error\(Contract,\s*#2\)|MissingValue/.test(error.message)) {
+        return empty;
+      }
+      throw error;
+    }
   }
 
   /**
