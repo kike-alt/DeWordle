@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
   Get,
   HttpCode,
@@ -99,12 +100,7 @@ export class MatchmakingService implements OnModuleDestroy {
 
   async enqueue(dto: JoinQueueDto): Promise<Record<string, unknown>> {
     if (this.queue.has(dto.playerId)) {
-      const entry = this.queue.get(dto.playerId) as QueueEntry;
-      return {
-        status: 'queued',
-        queuePosition: this.positionInQueue(dto.playerId),
-        waitingMs: Date.now() - entry.joinedAt.getTime(),
-      };
+      throw new ConflictException('Player is already in the matchmaking queue');
     }
 
     const skillScore = computeSkillScore(dto.winRate, dto.avgAttempts);
