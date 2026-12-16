@@ -6,17 +6,21 @@ export interface ValidationResult {
 const WORD_LENGTH = 5;
 const VALID_LETTERS = /^[A-Z]+$/;
 
-export function validateGuess(guess: string, validWords: string[]): ValidationResult {
+export function validateGuess(
+  guess: string,
+  validWords: string[],
+  wordLength: number = WORD_LENGTH,
+): ValidationResult {
   const normalizedGuess = guess.trim().toUpperCase();
 
   if (!normalizedGuess) {
     return { isValid: false, error: 'Guess cannot be empty' };
   }
 
-  if (normalizedGuess.length !== WORD_LENGTH) {
+  if (normalizedGuess.length !== wordLength) {
     return {
       isValid: false,
-      error: `Guess must be exactly ${WORD_LENGTH} letters. Got ${normalizedGuess.length}.`,
+      error: `Guess must be exactly ${wordLength} letters. Got ${normalizedGuess.length}.`,
     };
   }
 
