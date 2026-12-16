@@ -80,7 +80,7 @@ Written by hand from the code and `.env.docker.example`; `--generate-reference` 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
 | `NEXT_PUBLIC_API_URL` | Optional | http://localhost:3001 | Backend origin |
-| `NEXT_PUBLIC_STELLAR_NETWORK` | Optional | see network selection code | Expected wallet network |
+| `NEXT_PUBLIC_STELLAR_NETWORK` | Optional | unset | Expected wallet network |
 | `NEXT_PUBLIC_FEATURE_REWARDS` | Optional | false | Enable rewards |
 | `NEXT_PUBLIC_FEATURE_ACHIEVEMENTS` | Optional | false | Enable achievements |
 | `NEXT_PUBLIC_RUM_ENDPOINT` | Optional | /api/rum | Real-user metrics endpoint |
@@ -115,7 +115,7 @@ Written by hand from the code and `.env.docker.example`; `--generate-reference` 
 | `JWT_EXPIRES_IN` | Optional | 3600 | Compose template token lifetime |
 | `FRONTEND_URL` | Optional | http://localhost:3000 | Frontend origin |
 | `CORS_ALLOWED_ORIGINS` | Optional | empty | Extra allowed origins |
-| `HTTP_TIMEOUT_MS` | Optional | see code | HTTP timeout |
+| `HTTP_TIMEOUT_MS` | Optional | 15000 | HTTP timeout |
 | `RATE_LIMIT_TTL` | Optional | 60 | Rate limit window, seconds |
 | `RATE_LIMIT_AUTH` | Optional | 5 | Auth requests per window |
 | `RATE_LIMIT_GAME_SESSIONS` | Optional | 30 | Session requests per window |
@@ -126,9 +126,9 @@ Written by hand from the code and `.env.docker.example`; `--generate-reference` 
 | `SMTP_PASS` | Optional | empty | Mail password |
 | `SMTP_FROM` | Optional | no-reply@dewordle.com | Sender |
 | `DAILY_WORD_TIMEZONE` | Optional | UTC | Daily word timezone |
-| `DAILY_WORD_SCHEDULE` | Optional | see code | Daily word cron |
-| `DAILY_WORD_ROTATION_TIME` | Optional | unset | Daily rotation time |
-| `DAILY_WORD_ROTATION_MAX_ATTEMPTS` | Optional | see code | Rotation retries |
+| `DAILY_WORD_SCHEDULE` | Optional | derived from the rotation time | Daily word cron |
+| `DAILY_WORD_ROTATION_TIME` | Optional | 00:00 | Daily rotation time |
+| `DAILY_WORD_ROTATION_MAX_ATTEMPTS` | Optional | 3 | Rotation retries |
 | `MW_API_KEY` | Optional | unset | Merriam-Webster key |
 | `OXFORD_APP_ID` | Optional | unset | Oxford app id |
 | `OXFORD_APP_KEY` | Optional | unset | Oxford app key |
@@ -143,7 +143,7 @@ Written by hand from the code and `.env.docker.example`; `--generate-reference` 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
 | `SOROBAN_RPC_URL` | Required for indexing | unset | Soroban RPC endpoint |
-| `SOROBAN_NETWORK` | Optional | see code | Network name |
+| `SOROBAN_NETWORK` | Optional | testnet | Network name |
 | `SOROBAN_CORE_GAME_CONTRACT_ID` | Required for indexing | unset | Core game contract |
 | `SOROBAN_CONTRACT_ADMIN_REGISTRY` | Required by SDK env loader | unset | Admin registry contract |
 | `SOROBAN_CONTRACT_CORE_GAME` | Required by SDK env loader | unset | Core game contract |
@@ -151,7 +151,7 @@ Written by hand from the code and `.env.docker.example`; `--generate-reference` 
 | `SOROBAN_CONTRACT_ACHIEVEMENTS` | Required by SDK env loader | unset | Achievements contract |
 | `STELLAR_NETWORK` | Optional | local | Compose template network |
 | `INDEXER_MAX_PAYLOAD_BYTES` | Optional | 8192 | Event payload limit |
-| `PROJECTION_SLOW_QUERY_MS` | Optional | see code | Slow projection threshold |
+| `PROJECTION_SLOW_QUERY_MS` | Optional | 200 | Slow projection threshold |
 | `VERIFY_SAMPLE_PERCENT` | Optional | 5 | Share of events verified |
 | `DAY_PUBLISHED_WEBHOOK_URLS` | Optional | empty | Comma-separated HTTPS endpoints |
 | `DAY_PUBLISHED_WEBHOOK_SECRET` | Optional | empty | Webhook signing secret |
