@@ -19,6 +19,8 @@ Welcome to the central documentation index. Use the structured paths below to na
 ### 💻 Frontend & Application Layer
 * **[Wallet Interception Hooks](./FRONTEND_WALLET_FOUNDATION.md):** Deep dives into context mappings, multi-wallet providers, and connection failure handling rules.
 * **[Real-time Events Subscriptions](./BACKEND_INDEXER_FOUNDATION.md):** WebSocket tracking routes, connection rooms, and JWT gateway authentication.
+* **[Matchmaking Architecture](./MATCHMAKING_ARCHITECTURE.md):** Skill score, pairing and the solo fallback.
+* **[Word Suggestion Workflow](./WORD_SUGGESTIONS_WORKFLOW.md):** Submission rules and voting.
 
 ---
 

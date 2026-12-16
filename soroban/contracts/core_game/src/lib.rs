@@ -2,6 +2,9 @@
 
 pub mod fixtures;
 pub mod word_dictionary;
+// Not yet called by the contract entry points.
+#[allow(dead_code)]
+mod session_rate_limit;
 
 use dewordle_auth::{require_admin, set_admin};
 use dewordle_types::{DayConfig, GuessResult, PlayerStreak, Session, SessionStatus};

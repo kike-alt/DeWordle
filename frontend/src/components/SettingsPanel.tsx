@@ -13,6 +13,8 @@ export function SettingsPanel() {
     setShowDifficultyBadge,
     hardMode,
     setHardMode,
+    highContrast,
+    setHighContrast,
   } = useSettings();
   const [showConfirmModal, setShowConfirmModal] = useState(false);
 
@@ -130,6 +132,31 @@ export function SettingsPanel() {
           <span
             className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
               hardMode ? "translate-x-6" : "translate-x-1"
+            }`}
+          />
+        </button>
+      </div>
+
+      <div className="flex items-center justify-between">
+        <label
+          htmlFor="contrast-toggle"
+          className="cursor-pointer select-none text-sm font-medium text-gray-300"
+        >
+          High contrast
+        </label>
+        <button
+          id="contrast-toggle"
+          role="switch"
+          aria-checked={highContrast}
+          aria-label="Toggle high contrast"
+          onClick={() => setHighContrast(!highContrast)}
+          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-white/60 ${
+            highContrast ? "bg-[#4b5fff]" : "bg-dark-500"
+          }`}
+        >
+          <span
+            className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+              highContrast ? "translate-x-6" : "translate-x-1"
             }`}
           />
         </button>

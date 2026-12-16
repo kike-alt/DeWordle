@@ -401,3 +401,12 @@ html {
     animation: none;
   }
 }
+
+/* High contrast: brighter text and visible control borders. */
+:root[data-high-contrast="true"] body {
+  filter: contrast(1.25);
+}
+
+:root[data-high-contrast="true"] button {
+  outline: 1px solid currentColor;
+}
