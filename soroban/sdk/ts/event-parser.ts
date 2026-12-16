@@ -25,3 +25,37 @@ export function parseEvent(raw: RawEvent): DeWordleEvent {
       return { type: 'unknown', raw };
   }
 }
+
+export interface ParseError { index: number; message: string }
+
+const REQUIRED_FIELDS: Record<string, string[]> = {
+  session_created: ['sessionId', 'player'],
+  guess_submitted: ['sessionId', 'guess'],
+  session_finalized: ['sessionId', 'won'],
+};
+
+function assertRawEvent(raw: unknown): asserts raw is RawEvent {
+  const event = raw as Partial<RawEvent> | null;
+  if (!event || typeof event !== 'object') throw new Error('event is not an object');
+  if (!Array.isArray(event.topics) || typeof event.topics[0] !== 'string') {
+    throw new Error('event has no string topic');
+  }
+  if (!event.data || typeof event.data !== 'object') throw new Error('event has no data object');
+  const missing = (REQUIRED_FIELDS[event.topics[0]] ?? []).filter((field) => event.data![field] == null);
+  if (missing.length > 0) throw new Error(`${event.topics[0]} is missing ${missing.join(', ')}`);
+}
+
+/** Parses a page of events, collecting failures instead of aborting the batch. */
+export function parseEventsBatch(rawEvents: unknown[]): { parsed: DeWordleEvent[]; errors: ParseError[] } {
+  const parsed: DeWordleEvent[] = [];
+  const errors: ParseError[] = [];
+  rawEvents.forEach((raw, index) => {
+    try {
+      assertRawEvent(raw);
+      parsed.push(parseEvent(raw));
+    } catch (error) {
+      errors.push({ index, message: error instanceof Error ? error.message : String(error) });
+    }
+  });
+  return { parsed, errors };
+}
