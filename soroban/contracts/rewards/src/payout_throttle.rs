@@ -1,4 +1,4 @@
-use soroban_sdk::{contracterror, symbol_short, Env};
+use soroban_sdk::{contracterror, symbol_short, Address, Env};
 
 const SECONDS_PER_DAY: u64 = 86_400;
 pub const MAX_DAILY_PAYOUT_AMOUNT: i128 = 1_000_000;
@@ -45,4 +45,23 @@ pub fn record_payout(env: &Env, amount: i128) -> Result<(), RewardError> {
     window.0 = new_total;
     env.storage().instance().set(&key, &window);
     Ok(())
+}
+
+/// Remaining payout quota in the current rolling window.
+///
+/// The `player` argument is part of the public contract API and is reserved
+/// for per-player windows; the throttle window itself is contract-wide today.
+pub fn get_remaining_quota(env: &Env, _player: &Address) -> u64 {
+    let key = symbol_short!("PAYOUT");
+    let now = env.ledger().timestamp();
+    let window: (i128, u64) = env
+        .storage()
+        .instance()
+        .get(&key)
+        .unwrap_or((0, now));
+
+    if now.saturating_sub(window.1) >= SECONDS_PER_DAY || window.0 <= 0 {
+        return MAX_DAILY_PAYOUT_AMOUNT as u64;
+    }
+    (MAX_DAILY_PAYOUT_AMOUNT - window.0).max(0) as u64
 }

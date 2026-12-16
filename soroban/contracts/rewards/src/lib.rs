@@ -77,8 +77,8 @@ pub const DEFAULT_PARTICIPATION_POINTS: u64 = 10;
 /// Names of the public entrypoints; hashed into `get_metadata().abi_hash`.
 /// Update this list (and bump the version) whenever the public ABI changes.
 const METADATA_DEFAULTS: MetadataDefaults = MetadataDefaults {
-    version: 4,
-    abi_descriptor: "accrue\nbalance_of\nclaim\nclaimed_total\nget_emission\nget_metadata\nget_multiplier\nget_player_stats\nget_streak_multiplier\ninit\nrecord_win\nset_emission\nset_rank\nupdate_metadata\nverify_signature\nversion",
+    version: 5,
+    abi_descriptor: "accrue\nbalance_of\nclaim\nclaimed_total\nget_emission\nget_metadata\nget_multiplier\nget_player_stats\nget_remaining_quota\nget_streak_multiplier\ninit\nrecord_win\nset_emission\nset_rank\ntransfer_admin\nupdate_metadata\nverify_signature\nversion",
     min_sdk_version: "0.1.0",
 };
 
@@ -138,6 +138,21 @@ impl RewardsContract {
         };
         env.storage().persistent().set(&DataKey::Emission(day_id), &cfg);
         env.events().publish((Symbol::new(&env, "emission_set"), day_id), cfg);
+    }
+
+    /// Admin-only rotation: the current admin hands control to `new_admin`.
+    pub fn transfer_admin(env: Env, new_admin: Address) {
+        Self::require_admin(&env);
+        let old_admin: Address = env
+            .storage()
+            .instance()
+            .get(&DataKey::Admin)
+            .unwrap_or_else(|| panic_with_error!(&env, RewardsError::NotInitialized));
+        env.storage().instance().set(&DataKey::Admin, &new_admin);
+        env.events().publish(
+            (Symbol::new(&env, "admin_transferred"), old_admin),
+            new_admin,
+        );
     }
 
     /// Admin-only: caps how much a single `claim` pays out. 0 removes the cap.
@@ -253,6 +268,11 @@ impl RewardsContract {
             .persistent()
             .get(&DataKey::Claimed(player))
             .unwrap_or(0)
+    }
+
+    /// Payout quota remaining in the current throttle window.
+    pub fn get_remaining_quota(env: Env, player: Address) -> u64 {
+        payout_throttle::get_remaining_quota(&env, &player)
     }
 
     pub fn get_emission(env: Env, day_id: u32) -> Option<EmissionConfig> {
@@ -608,5 +628,47 @@ mod tests {
         client.claim(&player);
         client.accrue(&player, &(CLAIM_COOLDOWN_BYPASS_BALANCE + 1), &2, &reason);
         assert_eq!(client.claim(&player), CLAIM_COOLDOWN_BYPASS_BALANCE + 1);
+    }
+
+    #[test]
+    fn transfer_admin_updates_admin_and_emits_event() {
+        use soroban_sdk::testutils::Events as _;
+
+        let (env, old_admin, contract_id) = setup();
+        let client = RewardsContractClient::new(&env, &contract_id);
+        let new_admin = Address::generate(&env);
+
+        client.transfer_admin(&new_admin);
+        let stored: Address = env.as_contract(&contract_id, || {
+            env.storage().instance().get(&DataKey::Admin).unwrap()
+        });
+        assert_eq!(stored, new_admin);
+
+        let events = env.events().all();
+        let (_, topics, data) = events.get(events.len() - 1).unwrap();
+        assert_eq!(topics.get(0).unwrap(), Symbol::new(&env, "admin_transferred").into());
+        let old: soroban_sdk::Val = old_admin.into();
+        assert_eq!(topics.get(1).unwrap(), old);
+        let new: soroban_sdk::Val = new_admin.into();
+        assert_eq!(data, new);
+
+        // The new admin can perform admin-only configuration.
+        client.set_emission(&1, &100, &10);
+        assert!(client.get_emission(&1).is_some());
+    }
+
+    #[test]
+    fn transfer_admin_requires_current_admin_auth() {
+        let env = Env::default();
+        let admin = Address::generate(&env);
+        let contract_id = env.register(RewardsContract, ());
+        let client = RewardsContractClient::new(&env, &contract_id);
+        client.init(&admin);
+
+        assert!(client.try_transfer_admin(&Address::generate(&env)).is_err());
+        let stored: Address = env.as_contract(&contract_id, || {
+            env.storage().instance().get(&DataKey::Admin).unwrap()
+        });
+        assert_eq!(stored, admin);
     }
 }

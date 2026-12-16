@@ -2,7 +2,9 @@
 //! transaction (or many small ones) from draining more than
 //! `MAX_DAILY_PAYOUT_AMOUNT`, and that rejects amounts which would overflow.
 
-use rewards::payout_throttle::{record_payout, RewardError, MAX_DAILY_PAYOUT_AMOUNT};
+use rewards::payout_throttle::{
+    get_remaining_quota, record_payout, RewardError, MAX_DAILY_PAYOUT_AMOUNT,
+};
 use soroban_sdk::testutils::{Address as _, EnvTestConfig, Ledger as _};
 use soroban_sdk::{contract, contractimpl, symbol_short, Address, Env};
 
@@ -103,5 +105,21 @@ fn adding_to_a_window_total_near_i128_max_reports_overflow() {
             .set(&symbol_short!("PAYOUT"), &(i128::MAX, env.ledger().timestamp()));
     });
     assert_eq!(pay(&env, &id, 1), Err(RewardError::Overflow));
+}
+
+#[test]
+fn remaining_quota_tracks_payouts_and_resets_after_a_day() {
+    let (env, id) = setup();
+    let player = Address::generate(&env);
+    let quota = || env.as_contract(&id, || get_remaining_quota(&env, &player));
+
+    assert_eq!(quota(), MAX_DAILY_PAYOUT_AMOUNT as u64);
+    assert_eq!(pay(&env, &id, 600_000), Ok(()));
+    assert_eq!(quota(), (MAX_DAILY_PAYOUT_AMOUNT - 600_000) as u64);
+    assert_eq!(pay(&env, &id, 400_000), Ok(()));
+    assert_eq!(quota(), 0);
+
+    env.ledger().set_timestamp(1_000_000 + SECONDS_PER_DAY);
+    assert_eq!(quota(), MAX_DAILY_PAYOUT_AMOUNT as u64);
 }
 
