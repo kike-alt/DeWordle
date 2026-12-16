@@ -31,6 +31,11 @@ jobs:
         env:
           ANALYZE: "false"
 
+      - name: Check First Load JS per route
+        run: node scripts/report-bundle-size.js frontend/.next
+        env:
+          BUNDLE_BUDGET_KB: "600"
+
       - name: Check bundle size against budget (1500 kB JS limit)
         run: |
           BUDGET_KB=1500

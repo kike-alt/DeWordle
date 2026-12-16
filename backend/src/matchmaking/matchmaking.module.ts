@@ -79,7 +79,7 @@ export function computeSkillScore(winRate: number, avgAttempts: number): number 
   return winRate * 100 + (MAX_ATTEMPTS - avgAttempts) * 5;
 }
 
-class MatchmakingService implements OnModuleDestroy {
+export class MatchmakingService implements OnModuleDestroy {
   private readonly logger = new Logger(MatchmakingService.name);
   private readonly queue = new Map<number, QueueEntry>();
 

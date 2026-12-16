@@ -35,6 +35,8 @@ jobs:
       # Pinned for reproducibility. Keep in sync with docs/.toolchain-versions.
       RUST_VERSION: "1.88"
       WASM_DIR: soroban/target/wasm32-unknown-unknown/release
+      # Per-contract ceiling in bytes (Soroban's network limit is 128 KiB).
+      WASM_MAX_BYTES: "131072"
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -59,6 +61,22 @@ jobs:
       - name: Build contract WASM
         working-directory: soroban
         run: cargo build --workspace --target wasm32-unknown-unknown --release
+
+      - name: Check contract WASM sizes
+        run: |
+          failed=0
+          for name in core_game rewards achievements admin_registry; do
+            file="$WASM_DIR/$name.wasm"
+            if [ ! -f "$file" ]; then
+              echo "::error::Missing $file"; failed=1; continue
+            fi
+            size=$(stat -c%s "$file")
+            echo "$name.wasm: $size bytes (limit $WASM_MAX_BYTES)"
+            if [ "$size" -gt "$WASM_MAX_BYTES" ]; then
+              echo "::error::$name.wasm is $size bytes, over $WASM_MAX_BYTES"; failed=1
+            fi
+          done
+          exit $failed
 
       - name: Compute checksums
         run: |

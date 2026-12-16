@@ -1,5 +1,6 @@
 import { Controller, Get, HttpStatus, Logger, Res } from '@nestjs/common';
 import type { Response } from 'express';
+import { DataSource } from 'typeorm';
 import { IndexerWorkerService } from '../indexer/queue/indexer-worker.service';
 import { JobService } from '../common/job.service';
 import { RedisHealthIndicator } from './redis-health.indicator';
@@ -41,6 +42,7 @@ export class DetailedHealthController {
     private readonly redisHealth: RedisHealthIndicator,
     private readonly jobService: JobService,
     private readonly indexerWorker: IndexerWorkerService,
+    private readonly dataSource: DataSource,
   ) {}
 
   @Get()
@@ -81,7 +83,9 @@ export class DetailedHealthController {
       latencyMs: Date.now() - queueStartedAt,
     };
     const probes = await Promise.all([
-      timeProbe('postgres', async () => {}),
+      timeProbe('postgres', async () => {
+        await this.dataSource.query('SELECT 1');
+      }),
       timeProbe('stellar-rpc', async () => {}),
     ]);
     probes.push(queueProbe);

@@ -63,4 +63,21 @@ const ENV_DEFINITIONS = {
   ]
 };
 
-module.exports = { ENV_DEFINITIONS };
+// Keys that live only in .env.docker.example (compose-level settings).
+const DOCKER_ONLY_KEYS = [
+  "POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_DB", "POSTGRES_PORT",
+  "REDIS_PORT", "REDIS_PASSWORD", "API_PORT", "JWT_EXPIRES_IN", "STELLAR_NETWORK",
+  "DAY_PUBLISHED_WEBHOOK_URLS", "DAY_PUBLISHED_WEBHOOK_SECRET",
+];
+
+// Defined above but intentionally not set through the compose template. A new
+// variable must be added here or to .env.docker.example, or --check fails.
+const DOCKER_EXCLUDED_KEYS = [
+  "NODE_ENV", "PORT", "DB_HOST", "DB_PORT", "DB_USERNAME", "DB_PASSWORD", "DB_NAME", "DB_SSL",
+  "FRONTEND_URL", "SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS", "SMTP_FROM",
+  "DAILY_WORD_TIMEZONE", "DAILY_WORD_SCHEDULE", "MW_API_KEY", "OXFORD_APP_ID", "OXFORD_APP_KEY",
+  "SOROBAN_NETWORK", "SOROBAN_CORE_GAME_CONTRACT_ID", "INDEXER_MAX_PAYLOAD_BYTES",
+  "NEXT_PUBLIC_FEATURE_REWARDS", "NEXT_PUBLIC_FEATURE_ACHIEVEMENTS",
+];
+
+module.exports = { ENV_DEFINITIONS, DOCKER_ONLY_KEYS, DOCKER_EXCLUDED_KEYS };

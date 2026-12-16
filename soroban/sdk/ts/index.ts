@@ -9,4 +9,18 @@ export * from "./rewards-client";
 export * from "./achievements-client";
 export * from "./admin-registry-client";
 export * from "./contract-compat";
-export { parseEventsBatch, type ParseError } from "./event-parser";
+export * from "./errors";
+export * from "./wallet-state";
+// Aliased where a name would clash with ./events.
+export {
+  parseEvent as parseDeWordleEvent,
+  isSessionCreatedEvent,
+  isGuessSubmittedEvent,
+  isSessionFinalizedEvent,
+  type DeWordleEvent,
+  type GuessSubmittedEvent,
+  type RawEvent,
+  type SessionCreatedEvent,
+  type SessionFinalizedEvent,
+  type UnknownEvent,
+} from "./event-parser";

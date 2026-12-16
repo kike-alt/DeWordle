@@ -19,6 +19,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
+          components: clippy
 
       - name: Cache cargo registry and build artifacts
         uses: actions/cache@v4
@@ -32,6 +33,10 @@ jobs:
 
       - name: Install Stellar CLI
         run: cargo install stellar-cli --locked
+
+      - name: Run clippy
+        working-directory: ./soroban
+        run: cargo clippy --workspace --all-targets -- -D warnings
 
       - name: Run contract tests
         working-directory: ./soroban

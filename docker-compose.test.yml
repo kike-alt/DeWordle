@@ -1,0 +1,33 @@
+# Throwaway Postgres and Redis for integration tests, on ports that do not
+# collide with the development stack. Data lives in memory only.
+name: dewordle-test
+
+services:
+  db-test:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: dewordle_test
+      POSTGRES_PASSWORD: dewordle_test
+      POSTGRES_DB: dewordle_test
+    ports:
+      - "5433:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dewordle_test -d dewordle_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  redis-test:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "6380:6379"
+    tmpfs:
+      - /data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 20

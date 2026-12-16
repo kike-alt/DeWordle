@@ -117,3 +117,22 @@ jobs:
       - uses: actions/checkout@v4
       - name: docker compose config
         run: docker compose --env-file .env.docker.example -f docker-compose.yml -f docker-compose.monitoring.yml config --quiet
+
+  sdk-test:
+    name: TypeScript SDK typecheck and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: ./soroban/sdk/ts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install SDK dependencies
+        run: npm install --no-audit --no-fund --workspaces=false
+      - name: Typecheck
+        run: npx tsc --noEmit -p tsconfig.json
+      - name: Vitest
+        run: npx vitest run
