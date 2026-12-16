@@ -36,6 +36,20 @@ function slugify(text) {
     .replace(/^-+|-+$/g, ""); // Trim leading/trailing dashes
 }
 
+/**
+ * GitHub's own anchor rule: punctuation is dropped and every space becomes a
+ * dash, so "A & B" is "a--b". Repeated headings get -1, -2, ...
+ */
+function githubSlug(text) {
+  return text
+    .trim()
+    .toLowerCase()
+    .replace(/<[^>]+>/g, "")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[^\p{L}\p{N}\s_-]/gu, "")
+    .replace(/\s/g, "-");
+}
+
 // ---------------------------------------------------------------------------
 // Link Parsing logic
 // ---------------------------------------------------------------------------
@@ -150,10 +164,17 @@ function getValidAnchors(filePath) {
     const content = fs.readFileSync(filePath, "utf8");
     
     // 1. Markdown headings (e.g. ## Heading)
+    // Lines inside fenced code blocks are not headings.
+    const prose = content.replace(/^\s*```[\s\S]*?^\s*```/gm, "");
     const headingRegex = /^(#{1,6})\s+(.+)$/gm;
+    const seen = new Map();
     let match;
-    while ((match = headingRegex.exec(content)) !== null) {
+    while ((match = headingRegex.exec(prose)) !== null) {
       anchors.add(slugify(match[2]));
+      const slug = githubSlug(match[2]);
+      const count = seen.get(slug) || 0;
+      seen.set(slug, count + 1);
+      anchors.add(count === 0 ? slug : `${slug}-${count}`);
     }
 
     // 2. HTML name/id attributes

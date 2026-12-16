@@ -1,0 +1,24 @@
+name: Nginx Config Check
+
+on:
+  pull_request:
+    paths:
+      - 'infra/nginx/**'
+      - 'scripts/validate-nginx.sh'
+      - '.github/workflows/nginx-check.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'infra/nginx/**'
+
+permissions:
+  contents: read
+
+jobs:
+  nginx:
+    name: Validate Nginx configs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/validate-nginx.sh

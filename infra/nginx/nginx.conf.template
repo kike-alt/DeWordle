@@ -1,6 +1,8 @@
 # nginx.conf.template - Nginx reverse proxy for DeWordle backend API
 # Replace {{API_PORT}} and {{DOMAIN}} with actual values
 
+limit_req_zone $binary_remote_addr zone=dewordle_api:10m rate=10r/s;
+
 upstream dewordle_backend {
     server 127.0.0.1:{{API_PORT}};
     keepalive 32;
@@ -19,7 +21,12 @@ server {
     ssl_certificate     /etc/ssl/certs/dewordle.crt;
     ssl_certificate_key /etc/ssl/private/dewordle.key;
 
+    add_header X-Frame-Options "DENY" always;
+    add_header X-Content-Type-Options "nosniff" always;
+
     location /api/ {
+        limit_req zone=dewordle_api burst=20 nodelay;
+        limit_req_status 429;
         proxy_pass http://dewordle_backend/;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
