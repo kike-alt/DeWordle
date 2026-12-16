@@ -1,6 +1,8 @@
 # Frontend Data Flow Walkthrough: Soroban Contract to UI State
 
 ## Overview
+
+For offline play and reconciliation see [Offline Session and Sync](./OFFLINE_SYNC_SPEC.md).
 This document provides a comprehensive walkthrough of how on-chain Soroban contract data flows through the TypeScript SDK, backend indexer, and frontend to become usable UI state. We'll use the core gameplay path of **creating a game session and submitting guesses** as our primary example to illustrate the complete end-to-end flow.
 
 ## Architecture Layers Overview
