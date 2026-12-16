@@ -5,3 +5,5 @@ coverage
 .env.development
 .env.local
 *.log
+.env.*
+.next
