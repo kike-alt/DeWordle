@@ -46,7 +46,11 @@ export function useKeyboardNavigation(options: KeyboardNavigationOptions) {
         return;
       }
 
-      switch (event.key) {
+      const isEnter = event.key === "Enter" || event.code === "NumpadEnter";
+      if (event.repeat && isEnter) return;
+      const key = isEnter ? "Enter" : event.key;
+
+      switch (key) {
         case "ArrowUp":
           event.preventDefault();
           handlersRef.current.onArrowUp?.();
