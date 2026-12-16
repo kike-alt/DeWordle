@@ -13,7 +13,7 @@ interface ReadState<T> {
   error: string | null;
 }
 
-function useReadState<T>(): [ReadState<T>, (data: T | null, error?: string) => void] {
+function useReadState<T>(): [ReadState<T>, (data: T | null, error?: string) => void, () => void] {
   const [state, setState] = useState<ReadState<T>>({
     data: null,
     loading: false,
@@ -24,7 +24,12 @@ function useReadState<T>(): [ReadState<T>, (data: T | null, error?: string) => v
     setState({ data, loading: false, error: error ?? null });
   }, []);
 
-  return [state, set];
+  // Keeps the last data on screen while a new request is in flight.
+  const start = useCallback(() => {
+    setState((previous) => ({ data: previous.data, loading: true, error: null }));
+  }, []);
+
+  return [state, set, start];
 }
 
 function useClient(network: StellarNetwork) {
@@ -68,13 +73,15 @@ function useClient(network: StellarNetwork) {
  */
 export function useDayConfig(dayId: number | null, network: StellarNetwork = "testnet") {
   const { client, ready } = useClient(network);
-  const [state, set] = useReadState<DayConfig>();
+  const [state, set, start] = useReadState<DayConfig>();
+  const [attempt, setAttempt] = useState(0);
+  const refetch = useCallback(() => setAttempt((n) => n + 1), []);
 
   useEffect(() => {
     if (!ready || !client || dayId === null) return;
 
     let cancelled = false;
-    set(null);
+    start();
 
     measureProjectionFetch<DayConfig | null>(`dayConfig:${dayId}`, () => client.getDayConfig(dayId))
       .then((data: DayConfig | null) => {
@@ -88,9 +95,9 @@ export function useDayConfig(dayId: number | null, network: StellarNetwork = "te
     return () => {
       cancelled = true;
     };
-  }, [client, ready, dayId, set]);
+  }, [client, ready, dayId, set, start, attempt]);
 
-  return state;
+  return { ...state, refetch };
 }
 
 /**
@@ -98,13 +105,15 @@ export function useDayConfig(dayId: number | null, network: StellarNetwork = "te
  */
 export function useSession(sessionId: string | null, network: StellarNetwork = "testnet") {
   const { client, ready } = useClient(network);
-  const [state, set] = useReadState<Session>();
+  const [state, set, start] = useReadState<Session>();
+  const [attempt, setAttempt] = useState(0);
+  const refetch = useCallback(() => setAttempt((n) => n + 1), []);
 
   useEffect(() => {
     if (!ready || !client || !sessionId) return;
 
     let cancelled = false;
-    set(null);
+    start();
 
     measureProjectionFetch<Session | null>(`session:${sessionId}`, () => client.getSession(sessionId))
       .then((data: Session | null) => {
@@ -118,7 +127,7 @@ export function useSession(sessionId: string | null, network: StellarNetwork = "
     return () => {
       cancelled = true;
     };
-  }, [client, ready, sessionId, set]);
+  }, [client, ready, sessionId, set, start, attempt]);
 
-  return state;
+  return { ...state, refetch };
 }

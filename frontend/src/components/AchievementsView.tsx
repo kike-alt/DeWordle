@@ -54,6 +54,7 @@ export function AchievementsView() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [manualRefresh, setManualRefresh] = useState(0);
+  const [filter, setFilter] = useState<"all" | "unlocked" | "locked">("all");
 
   const fetchAchievements = useCallback(async () => {
     if (!wallet.address && wallet.readOnly) {
@@ -157,7 +158,14 @@ export function AchievementsView() {
               <span className="text-sm text-primary-300">
                 / {summary.total} unlocked
               </span>
-              <div className="ml-auto h-2 w-48 overflow-hidden rounded-full bg-primary-900">
+              <div
+                role="progressbar"
+                aria-label="Achievements unlocked"
+                aria-valuemin={0}
+                aria-valuemax={summary.total}
+                aria-valuenow={summary.unlocked}
+                className="ml-auto h-2 w-48 overflow-hidden rounded-full bg-primary-900"
+              >
                 <div
                   className="h-full rounded-full bg-green-500 transition-all"
                   style={{
@@ -168,11 +176,35 @@ export function AchievementsView() {
             </div>
           </div>
 
-          <div className="space-y-3">
-            {summary.achievements.map((a) => (
-              <AchievementCard key={a.id} achievement={a} />
+          <div className="mb-4 flex gap-2" role="group" aria-label="Filter achievements">
+            {(["all", "unlocked", "locked"] as const).map((value) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={filter === value}
+                onClick={() => setFilter(value)}
+                className="rounded-lg border border-primary-700/50 px-3 py-1 text-xs capitalize text-primary-200 aria-pressed:bg-primary-800"
+              >
+                {value}
+              </button>
             ))}
           </div>
+
+          {(() => {
+            const visible = summary.achievements.filter(
+              (a) => filter === "all" || (filter === "unlocked") === (a.state === "unlocked"),
+            );
+            if (visible.length === 0) {
+              return <p className="text-sm text-primary-300">No achievements to show yet.</p>;
+            }
+            return (
+              <div className="space-y-3">
+                {visible.map((a) => (
+                  <AchievementCard key={a.id} achievement={a} />
+                ))}
+              </div>
+            );
+          })()}
         </>
       )}
     </section>

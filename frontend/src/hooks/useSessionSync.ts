@@ -68,7 +68,11 @@ export function useSessionSync({
   useEffect(() => {
     if (!enabled) return;
     void sync();
-    const timer = window.setInterval(() => void sync(), intervalMs);
+    const timer = window.setInterval(() => {
+      // Nothing to gain from polling while offline or in a background tab.
+      if (!navigator.onLine || document.visibilityState === "hidden") return;
+      void sync();
+    }, intervalMs);
     return () => window.clearInterval(timer);
   }, [enabled, intervalMs, sync]);
 
