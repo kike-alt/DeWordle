@@ -41,6 +41,28 @@ export const NETWORKS: Record<NetworkName, SorobanNetworkConfig> = {
   },
 };
 
+export type PassphraseNetwork = NetworkName | "standalone";
+
+const STANDALONE_PASSPHRASE = "Standalone Network ; February 2017";
+
+/**
+ * Canonical passphrase for a network. `override`, or the
+ * SOROBAN_NETWORK_PASSPHRASE env var, takes precedence for custom setups.
+ */
+export function getNetworkPassphrase(network: PassphraseNetwork, override?: string): string {
+  const known: Record<PassphraseNetwork, string> = {
+    testnet: NETWORKS.testnet.passphrase,
+    futurenet: NETWORKS.futurenet.passphrase,
+    mainnet: NETWORKS.mainnet.passphrase,
+    standalone: STANDALONE_PASSPHRASE,
+  };
+  if (!Object.prototype.hasOwnProperty.call(known, network)) {
+    throw new Error(`Unknown network "${network}". Expected one of: ${Object.keys(known).join(", ")}.`);
+  }
+  const custom = override ?? (typeof process !== "undefined" ? process.env.SOROBAN_NETWORK_PASSPHRASE : undefined);
+  return custom || known[network];
+}
+
 // --- Registry loader adapters ---
 
 /**

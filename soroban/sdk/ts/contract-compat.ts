@@ -115,6 +115,36 @@ export async function fetchContractMetadata(params: {
   }
 }
 
+export type CompatVerdict =
+  | { status: "compatible" }
+  | { status: "warn"; reason: string }
+  | { status: "incompatible"; reason: string };
+
+/**
+ * Grades the SDK against a contract's `min_sdk_version` without throwing:
+ * older than the minimum or a different major is incompatible, a newer minor
+ * is a warning, and patch differences are compatible.
+ */
+export function verifyContractCompat(
+  metadata: ContractMetadata,
+  sdkVersion: string = SDK_VERSION,
+): CompatVerdict {
+  const [sdkMajor, sdkMinor] = sdkVersion.replace(/^v/, "").split(".").map((p) => Number.parseInt(p, 10) || 0);
+  const [minMajor, minMinor] = metadata.minSdkVersion.replace(/^v/, "").split(".").map((p) => Number.parseInt(p, 10) || 0);
+  const detail = `SDK ${sdkVersion}, contract requires ${metadata.minSdkVersion}`;
+
+  if (compareSemver(sdkVersion, metadata.minSdkVersion) < 0) {
+    return { status: "incompatible", reason: `SDK is older than required (${detail}).` };
+  }
+  if (sdkMajor !== minMajor) {
+    return { status: "incompatible", reason: `Major version mismatch (${detail}).` };
+  }
+  if (sdkMinor !== minMinor) {
+    return { status: "warn", reason: `Minor version difference (${detail}).` };
+  }
+  return { status: "compatible" };
+}
+
 /** Checks a contract once per client and caches a passing result. */
 export class CompatibilityGuard {
   private passed: Promise<void> | null = null;
