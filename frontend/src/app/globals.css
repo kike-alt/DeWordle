@@ -410,3 +410,45 @@ html {
 :root[data-high-contrast="true"] button {
   outline: 1px solid currentColor;
 }
+
+/* Short landscape viewports: place the board and keyboard side by side. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .game-layout,
+  .game-play-area {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    min-height: 100dvh;
+    padding: 0.25rem 0.5rem;
+  }
+
+  .game-layout > div,
+  .game-play-area > div {
+    flex-shrink: 0;
+  }
+
+  [aria-label="Wordle game board"] {
+    margin-bottom: 0;
+  }
+
+  [aria-label="Wordle game board"] [role="row"] {
+    margin-bottom: 0.125rem;
+    gap: 0.25rem;
+  }
+
+  [aria-label="Wordle game board"] [role="gridcell"] {
+    width: 2rem;
+    height: 2rem;
+    font-size: 1rem;
+  }
+
+  [role="group"][aria-label="Virtual keyboard"] {
+    flex-shrink: 0;
+  }
+
+  [role="group"][aria-label="Virtual keyboard"] button {
+    height: 2rem;
+  }
+}
