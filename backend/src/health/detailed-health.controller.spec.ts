@@ -9,6 +9,7 @@ describe('DetailedHealthController', () => {
   let jobService: { getQueueHealth: jest.Mock };
   let indexerWorker: { getLastHeartbeatAt: jest.Mock };
   let response: { status: jest.Mock; json: jest.Mock };
+  let dataSource: { query: jest.Mock };
 
   beforeEach(() => {
     redisHealth = { check: jest.fn().mockResolvedValue({ redis: { status: 'up' } }) };
@@ -22,6 +23,7 @@ describe('DetailedHealthController', () => {
       }),
     };
     indexerWorker = { getLastHeartbeatAt: jest.fn().mockReturnValue(heartbeat) };
+    dataSource = { query: jest.fn().mockResolvedValue([]) };
     response = {
       status: jest.fn().mockReturnThis(),
       json: jest.fn(),
@@ -30,6 +32,7 @@ describe('DetailedHealthController', () => {
       redisHealth as never,
       jobService as never,
       indexerWorker as never,
+      dataSource as never,
     );
   });
 
@@ -65,5 +68,24 @@ describe('DetailedHealthController', () => {
       expect.objectContaining({ queue: expect.objectContaining({ status: 'down' }) }),
     );
     expect(jobService.getQueueHealth).not.toHaveBeenCalled();
+  });
+
+  it('returns 503 when the database is down but Redis is up', async () => {
+    dataSource.query.mockRejectedValue(new Error('connection refused'));
+
+    await controller.check(response as unknown as Response);
+
+    expect(response.status).toHaveBeenCalledWith(
+      HttpStatus.SERVICE_UNAVAILABLE,
+    );
+    expect(response.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: 'degraded',
+        probes: expect.arrayContaining([
+          expect.objectContaining({ name: 'postgres', ok: false }),
+          expect.objectContaining({ name: 'queue', ok: true }),
+        ]),
+      }),
+    );
   });
 });
