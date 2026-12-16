@@ -116,6 +116,7 @@ Debug mode persists across page reloads via `localStorage` under the `DEBUG_ENAB
 1. Check backend logs for indexer-related errors.
 2. Query the `/api/v1/sessions` endpoint with `skip=0&take=5` to verify data.
 3. Check the indexer health endpoint at the configured URL.
+4. If the cursor is not advancing, follow the [stalled cursor runbook](./runbooks/INDEXER_STALLED_CURSOR.md).
 
 ---
 

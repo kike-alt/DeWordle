@@ -19,6 +19,7 @@ This directory contains Architecture Decision Records (ADRs) for the DeWordle pr
 | [0007](./0007-dark-mode-theme-implementation.md) | Dark Mode Theme Implementation | Proposed | 2024-08 |
 | [0008](./0008-contract-storage-model.md) | Contract Storage Model | Proposed | 2024-08 |
 | [0009](./0009-soroban-event-indexing.md) | Soroban Contract Event Indexing Model | Proposed | 2024-08 |
+| [0015](./0015-matchmaking-solo-fallback.md) | Matchmaking Solo Fallback Timeout | Proposed | 2026-12 |
 | [ADR-001](./ADR-001-event-sdk.md) | Event SDK | Proposed | 2024-08 |
 | [001](./001-soroban-migration.md) | Soroban Migration Strategy | Accepted | 2024-10 |
 
