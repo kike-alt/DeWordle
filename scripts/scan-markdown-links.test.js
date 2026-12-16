@@ -177,3 +177,16 @@ test("validateRemoteLink skips local servers and placeholders instantly", async 
   assert.equal(mailtoRes.ok, true);
   assert.equal(mailtoRes.skipped, true);
 });
+
+test("validateLocalLink follows GitHub anchors and rejects headings in code", () => {
+  const dir = fs.mkdtempSync(path.join(__dirname, "temp_anchor_"));
+  const file = path.join(dir, "GUIDE.md");
+  fs.writeFileSync(file, "## Build & Test\n## Usage\n## Usage\n```sh\n# not a heading\n```\n");
+  try {
+    assert.equal(validateLocalLink(file, "#build--test", dir).ok, true);
+    assert.equal(validateLocalLink(file, "#usage-1", dir).ok, true);
+    assert.equal(validateLocalLink(file, "#not-a-heading", dir).ok, false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

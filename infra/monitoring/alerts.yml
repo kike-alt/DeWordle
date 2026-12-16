@@ -9,3 +9,15 @@ groups:
         annotations:
           summary: "PostgreSQL connection pool above 80% for 5 minutes"
           description: "{{ $value | humanizePercentage }} of max_connections in use."
+
+  - name: scrape-targets
+    rules:
+      - alert: BackendMetricsTargetDown
+        expr: up{job="dewordle-backend"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Backend metrics target is down"
+          description: "Prometheus has not scraped {{ $labels.instance }} for 2 minutes."
+          runbook_url: "https://github.com/kike-alt/DeWordle/blob/main/docs/METRICS_ALERTING.md"
