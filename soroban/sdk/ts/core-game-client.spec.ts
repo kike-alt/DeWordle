@@ -161,6 +161,74 @@ describe("getDayConfig", () => {
   });
 });
 
+const makeSafeClient = () =>
+  new CoreGameClient({
+    contractId: CONTRACT_IDS.core_game,
+    network: TESTNET,
+    compatibility: { skipCompatibilityCheck: true },
+  });
+
+describe("getDayConfigSafe", () => {
+  const published = {
+    day_id: 5,
+    puzzle_commitment: "0xabc",
+    max_attempts: 6,
+    closes_at: 1_700_000_000,
+    published: true,
+  };
+
+  it("returns the parsed config for a published day", async () => {
+    simulateReturning(published);
+    expect(await makeSafeClient().getDayConfigSafe(5)).toEqual({
+      dayId: 5,
+      puzzleCommitment: "0xabc",
+      maxAttempts: 6,
+      closesAt: 1_700_000_000,
+      published: true,
+    });
+  });
+
+  it("returns null for DayNotFound (contract error #3)", async () => {
+    rpc.simulateTransaction.mockRejectedValueOnce(new Error("Simulation failed: Error(Contract, #3)"));
+    expect(await makeSafeClient().getDayConfigSafe(99)).toBeNull();
+  });
+
+  it("rethrows network errors", async () => {
+    rpc.simulateTransaction.mockRejectedValueOnce(new Error("rpc down"));
+    await expect(makeSafeClient().getDayConfigSafe(1)).rejects.toThrow("rpc down");
+  });
+
+  it("rethrows unexpected contract errors", async () => {
+    rpc.simulateTransaction.mockRejectedValueOnce(new Error("Simulation failed: Error(Contract, #4)"));
+    await expect(makeSafeClient().getDayConfigSafe(1)).rejects.toThrow(/#4/);
+  });
+});
+
+describe("isDayPlayable", () => {
+  const nowMs = 1_699_999_900_000;
+
+  it("returns false when the day is missing", async () => {
+    rpc.simulateTransaction.mockRejectedValueOnce(new Error("Simulation failed: Error(Contract, #3)"));
+    expect(await makeSafeClient().isDayPlayable(99, nowMs)).toBe(false);
+  });
+
+  it("returns false for an unpublished or expired day", async () => {
+    simulateReturning({ day_id: 5, puzzle_commitment: "x", max_attempts: 6, closes_at: 1_700_000_000, published: false });
+    expect(await makeSafeClient().isDayPlayable(5, nowMs)).toBe(false);
+
+    simulateReturning({ day_id: 5, puzzle_commitment: "x", max_attempts: 6, closes_at: 1_700_000_000, published: true });
+    expect(await makeSafeClient().isDayPlayable(5, 1_700_000_100_000)).toBe(false);
+  });
+
+  it("returns true while published and within the open window", async () => {
+    simulateReturning({ day_id: 5, puzzle_commitment: "x", max_attempts: 6, closes_at: 1_700_000_000, published: true });
+    expect(await makeSafeClient().isDayPlayable(5, nowMs)).toBe(true);
+    // The boundary instant is still open.
+    simulateReturning({ day_id: 5, puzzle_commitment: "x", max_attempts: 6, closes_at: 1_700_000_000, published: true });
+    expect(await makeSafeClient().isDayPlayable(5, 1_700_000_000_000)).toBe(true);
+  });
+});
+
 describe("getSession", () => {
   const raw = {
     id: "s1",

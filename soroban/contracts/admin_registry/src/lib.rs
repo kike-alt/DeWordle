@@ -46,8 +46,8 @@ pub fn validate_address(env: &Env, address: &Address) {
 /// Names of the public entrypoints; hashed into `get_metadata().abi_hash`.
 /// Update this list (and bump the version) whenever the public ABI changes.
 const METADATA_DEFAULTS: MetadataDefaults = MetadataDefaults {
-    version: 3,
-    abi_descriptor: "get_admin\nget_contract\nget_metadata\nget_upgrade_proposal\nhas_role\ninit\nset_contract\nset_role\nstage_upgrade\nupdate_metadata\nverify_authorized\nversion",
+    version: 4,
+    abi_descriptor: "get_admin\nget_contract\nget_metadata\nget_upgrade_proposal\nhas_role\ninit\nis_contract_registered\nremove_contract\nset_contract\nset_role\nstage_upgrade\nupdate_metadata\nverify_authorized\nversion",
     min_sdk_version: "0.1.0",
 };
 
@@ -99,6 +99,25 @@ impl AdminRegistryContract {
             .persistent()
             .get(&DataKey::Contract(key))
             .unwrap_or_else(|| panic_with_error!(&env, AdminRegistryError::MissingContract))
+    }
+
+    /// Non-panicking existence check for cross-contract callers.
+    pub fn is_contract_registered(env: Env, key: Symbol) -> bool {
+        env.storage().persistent().has(&DataKey::Contract(key))
+    }
+
+    /// Admin-only deregistration of an obsolete contract key.
+    pub fn remove_contract(env: Env, key: Symbol) {
+        Self::require_admin(&env);
+        let data_key = DataKey::Contract(key.clone());
+        let address: Address = env
+            .storage()
+            .persistent()
+            .get(&data_key)
+            .unwrap_or_else(|| panic_with_error!(&env, AdminRegistryError::MissingContract));
+        env.storage().persistent().remove(&data_key);
+        env.events()
+            .publish((Symbol::new(&env, "contract_removed"), key), address);
     }
 
     pub fn set_role(env: Env, role: Symbol, member: Address, enabled: bool) {
@@ -277,5 +296,48 @@ mod tests {
         let client = AdminRegistryContractClient::new(&env, &contract_id);
         client.init(&admin);
         client.stage_upgrade(&Symbol::new(&env, "core_game"), &BytesN::from_array(&env, &[1u8; 32]));
+    }
+
+    #[test]
+    fn contract_registration_lifecycle() {
+        use soroban_sdk::testutils::Events as _;
+
+        let (env, _, contract_id) = setup();
+        let client = AdminRegistryContractClient::new(&env, &contract_id);
+        let key = Symbol::new(&env, "core_game");
+        let address = Address::generate(&env);
+
+        assert!(!client.is_contract_registered(&key));
+        client.set_contract(&key, &address);
+        assert!(client.is_contract_registered(&key));
+        assert_eq!(client.get_contract(&key), address);
+
+        client.remove_contract(&key);
+        assert!(!client.is_contract_registered(&key));
+        assert!(client.try_get_contract(&key).is_err());
+
+        let events = env.events().all();
+        let (_, topics, _) = events.get(events.len() - 1).unwrap();
+        assert_eq!(topics.len(), 2);
+        assert_eq!(topics.get(0).unwrap(), Symbol::new(&env, "contract_removed").into());
+        assert_eq!(topics.get(1).unwrap(), key.into());
+    }
+
+    #[test]
+    #[should_panic]
+    fn removing_a_missing_contract_panics() {
+        let (env, _, contract_id) = setup();
+        let client = AdminRegistryContractClient::new(&env, &contract_id);
+        client.remove_contract(&Symbol::new(&env, "missing"));
+    }
+
+    #[test]
+    fn removing_a_contract_requires_admin_auth() {
+        let (env, _, contract_id) = setup();
+        let client = AdminRegistryContractClient::new(&env, &contract_id);
+        client.set_contract(&Symbol::new(&env, "core_game"), &Address::generate(&env));
+
+        env.set_auths(&[]);
+        assert!(client.try_remove_contract(&Symbol::new(&env, "core_game")).is_err());
     }
 }
