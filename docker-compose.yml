@@ -11,6 +11,7 @@ services:
   db:
     image: postgres:16-alpine
     container_name: dewordle-db
+    mem_limit: 512m
     restart: unless-stopped
     logging: *default-logging
     environment:
@@ -33,6 +34,7 @@ services:
   redis:
     image: redis:7-alpine
     container_name: dewordle-redis
+    mem_limit: 256m
     restart: unless-stopped
     logging: *default-logging
     ports:
@@ -51,6 +53,7 @@ services:
       context: ./backend
       dockerfile: Dockerfile.dev
     container_name: dewordle-backend
+    mem_limit: 1g
     restart: unless-stopped
     logging: *default-logging
     depends_on:
@@ -79,6 +82,7 @@ services:
       context: ./frontend
       dockerfile: Dockerfile.dev
     container_name: dewordle-frontend
+    mem_limit: 2g
     restart: unless-stopped
     logging: *default-logging
     depends_on:

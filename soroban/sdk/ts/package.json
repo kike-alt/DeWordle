@@ -12,6 +12,7 @@
     "test:coverage": "vitest run --coverage"
   },
   "devDependencies": {
+    "@types/node": "^20.17.0",
     "@vitest/coverage-v8": "^4.1.7",
     "typescript": "^5.7.3",
     "vitest": "^4.1.7"
