@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useStellarWallet } from "@/hooks/useStellarWallet";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -150,6 +151,25 @@ export function AchievementsView() {
 
       {summary && !loading && (
         <>
+          {summary.unlocked === 0 && (
+            <div className="mb-6 flex flex-col items-start gap-3 rounded-lg border border-primary-700/50 bg-primary-900/30 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="text-base font-semibold text-primary-100">
+                  Start your first achievement
+                </h2>
+                <p className="text-sm text-primary-300">
+                  Play today&apos;s puzzle to begin unlocking achievements.
+                </p>
+              </div>
+              <Link
+                href="/"
+                className="rounded-lg bg-primary-500 px-4 py-2 text-sm font-medium text-white hover:bg-primary-400 focus:outline-none focus:ring-2 focus:ring-primary-300"
+              >
+                Play Today&apos;s Puzzle
+              </Link>
+            </div>
+          )}
+
           <div className="mb-6 rounded-lg border border-primary-800/40 bg-primary-950/30 p-4">
             <div className="flex items-center gap-3">
               <span className="text-3xl font-bold text-primary-100">
