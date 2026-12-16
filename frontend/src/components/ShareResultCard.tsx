@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback } from "react";
+import { pushToast } from "@/store/useToastStore";
 
 type CellStatus = "correct" | "present" | "absent" | "empty";
 
@@ -24,17 +25,8 @@ const STATUS_COLORS: Record<CellStatus, string> = {
   empty: "bg-white/10",
 };
 
-function buildShareText(
-  guesses: GuessRow[],
-  won: boolean,
-  guessCount: number,
-  streak: number,
-  kind: string,
-  date?: string,
-): string {
-  const dateStr = date ? ` \u00b7 ${date}` : "";
-  const guessLine = won ? `Solved in ${guessCount}/6` : "Did not solve";
-  const grid = guesses
+function buildEmojiGrid(guesses: GuessRow[]): string {
+  return guesses
     .map((row) =>
       row.status
         .map((s) => {
@@ -46,7 +38,32 @@ function buildShareText(
         .join(""),
     )
     .join("\n");
-  return `DeWordle ${kind}${dateStr}\n${guessLine} \u2014 Streak: ${streak}\n${grid}`;
+}
+
+function buildShareText(
+  guesses: GuessRow[],
+  won: boolean,
+  guessCount: number,
+  streak: number,
+  kind: string,
+  date?: string,
+): string {
+  const dateStr = date ? ` \u00b7 ${date}` : "";
+  const guessLine = won ? `Solved in ${guessCount}/6` : "Did not solve";
+  return `DeWordle ${kind}${dateStr}\n${guessLine} \u2014 Streak: ${streak}\n${buildEmojiGrid(guesses)}`;
+}
+
+function buildMarkdownShareText(
+  guesses: GuessRow[],
+  won: boolean,
+  guessCount: number,
+  streak: number,
+  kind: string,
+  date?: string,
+): string {
+  const heading = date ? `DeWordle ${kind} \u00b7 ${date}` : `DeWordle ${kind}`;
+  const scoreLine = won ? `**Score:** ${guessCount}/6` : "**Score:** X/6";
+  return `## ${heading}\n\n${scoreLine}\n**Streak:** ${streak}\n\n\`\`\`\n${buildEmojiGrid(guesses)}\n\`\`\``;
 }
 
 function GridPreview({ guesses }: { guesses: GuessRow[] }) {
@@ -75,26 +92,48 @@ export function ShareResultCard({
   date,
 }: ShareResultCardProps) {
   const [copied, setCopied] = useState(false);
+  const [markdownCopied, setMarkdownCopied] = useState(false);
   const [shared, setShared] = useState(false);
 
   const shareText = buildShareText(guesses, won, guessCount, streak, kind, date);
+  const markdownShareText = buildMarkdownShareText(
+    guesses,
+    won,
+    guessCount,
+    streak,
+    kind,
+    date,
+  );
 
-  const handleCopy = useCallback(async () => {
+  const copyToClipboard = useCallback(async (text: string) => {
     try {
-      await navigator.clipboard.writeText(shareText);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      await navigator.clipboard.writeText(text);
+      return true;
     } catch {
       const textarea = document.createElement("textarea");
-      textarea.value = shareText;
+      textarea.value = text;
       document.body.appendChild(textarea);
       textarea.select();
-      document.execCommand("copy");
+      const copiedWithFallback = document.execCommand("copy");
       document.body.removeChild(textarea);
+      return copiedWithFallback;
+    }
+  }, []);
+
+  const handleCopy = useCallback(async () => {
+    if (await copyToClipboard(shareText)) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     }
-  }, [shareText]);
+  }, [copyToClipboard, shareText]);
+
+  const handleCopyMarkdown = useCallback(async () => {
+    if (await copyToClipboard(markdownShareText)) {
+      setMarkdownCopied(true);
+      pushToast("Markdown result copied to clipboard", { tone: "success" });
+      setTimeout(() => setMarkdownCopied(false), 2000);
+    }
+  }, [copyToClipboard, markdownShareText]);
 
   const handleNativeShare = useCallback(async () => {
     if (typeof navigator !== "undefined" && navigator.share) {
@@ -123,6 +162,15 @@ export function ShareResultCard({
           aria-label="Copy result to clipboard"
         >
           {copied ? "Copied!" : "Copy"}
+        </button>
+
+        <button
+          type="button"
+          onClick={handleCopyMarkdown}
+          className="flex-1 rounded-xl py-2.5 text-sm font-semibold bg-white/10 hover:bg-white/20 transition-colors focus:outline-none focus:ring-2 focus:ring-purple-400"
+          aria-label="Copy result as Markdown"
+        >
+          {markdownCopied ? "Copied!" : "Copy Markdown"}
         </button>
 
         {canNativeShare && (
