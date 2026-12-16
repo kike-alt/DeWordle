@@ -15,7 +15,7 @@ fn setup() -> (Env, Address, RewardsContractClient<'static>) {
 fn metadata_is_readable_before_and_after_init() {
     let (env, _id, client) = setup();
     let before = client.get_metadata();
-    assert_eq!(before.version, 2);
+    assert_eq!(before.version, 5);
     assert_eq!(before.min_sdk_version, String::from_str(&env, "0.1.0"));
 
     client.init(&Address::generate(&env));
@@ -39,10 +39,10 @@ fn admin_can_update_metadata_after_upgrade() {
 
     let new_hash = BytesN::from_array(&env, &[7u8; 32]);
     let new_sdk = String::from_str(&env, "0.2.0");
-    client.update_metadata(&3, &new_hash, &new_sdk);
+    client.update_metadata(&5, &new_hash, &new_sdk);
 
     let m = client.get_metadata();
-    assert_eq!(m.version, 3);
+    assert_eq!(m.version, 5);
     assert_eq!(m.abi_hash, new_hash);
     assert_eq!(m.min_sdk_version, new_sdk);
 }
@@ -56,5 +56,5 @@ fn update_requires_initialisation_and_admin_auth() {
     let sdk = String::from_str(&env, "9.9.9");
     // Not initialised, so there is no admin: the call must fail.
     assert!(client.try_update_metadata(&9, &hash, &sdk).is_err());
-    assert_eq!(client.get_metadata().version, 2);
+    assert_eq!(client.get_metadata().version, 5);
 }
