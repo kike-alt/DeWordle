@@ -1,5 +1,32 @@
 // Closes #1482 (wallet state machine), #1483 (simulation wrapper), #1484 (offline queue).
 export type WalletState = 'disconnected' | 'connecting' | 'connected' | 'error' | 'network_mismatch';
+export interface PersistedWalletState {
+  network: 'testnet' | 'futurenet' | 'mainnet' | 'standalone';
+  address: string;
+}
+
+const PERSISTED_NETWORKS = ['testnet', 'futurenet', 'mainnet', 'standalone'];
+
+/** JSON with a fixed key order, so equal states serialize identically. */
+export function serializeWalletState(state: PersistedWalletState): string {
+  return JSON.stringify({ address: state.address, network: state.network });
+}
+
+/** Returns null for invalid JSON or an invalid network or address. */
+export function deserializeWalletState(raw: string | null | undefined): PersistedWalletState | null {
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw) as Partial<PersistedWalletState> | null;
+    if (!value || typeof value !== 'object') return null;
+    const { network, address } = value;
+    if (typeof network !== 'string' || !PERSISTED_NETWORKS.includes(network)) return null;
+    if (typeof address !== 'string' || !/^G[A-Z2-7]{55}$/.test(address)) return null;
+    return { network, address } as PersistedWalletState;
+  } catch {
+    return null;
+  }
+}
+
 type Listener = (next: WalletState, prev: WalletState) => void;
 
 export class WalletStateMachine {
