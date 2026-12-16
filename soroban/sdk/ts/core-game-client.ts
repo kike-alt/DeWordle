@@ -23,6 +23,15 @@ const u32 = (value: number) => nativeToScVal(value, { type: "u32" });
 const address = (value: string) => new Address(value).toScVal();
 const bytes32 = (hex: string) => nativeToScVal(Buffer.from(hex, "hex"), { type: "bytes" });
 
+/** CoreGameError::DayNotFound is contract error #3. */
+const DAY_NOT_FOUND_CODE = 3;
+
+function isDayNotFoundError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const code = (error as Error & { code?: unknown }).code;
+  return code === DAY_NOT_FOUND_CODE || new RegExp(`Error\\(Contract,\\s*#${DAY_NOT_FOUND_CODE}\\)`).test(error.message);
+}
+
 export interface CoreGameClientOptions {
   contractId: string;
   network: SorobanNetworkConfig;
@@ -109,26 +118,52 @@ export class CoreGameClient {
   /**
    * Read day config from the contract.
    * Returns null if the day is not found or the response cannot be parsed.
+   * Kept lenient for backwards compatibility; use `getDayConfigSafe` when
+   * unexpected RPC failures should be surfaced to the caller.
    */
   async getDayConfig(dayId: number): Promise<DayConfig | null> {
-    await this.compat.ensure();
     try {
-      const account = new Account(READ_ONLY_SOURCE_KEY, "0");
-      const tx = await buildContractTx({
-        server: this.server,
-        source: account,
-        network: this.options.network,
-        contractId: this.options.contractId,
-        method: "get_day_config",
-        args: [u32(dayId)],
-      });
-      const { simulated } = await simulateAndAssemble({ server: this.server, tx });
-      const result = (simulated as { result?: { retval: xdr.ScVal } }).result?.retval;
-      if (!result) return null;
-      return this._parseDayConfig(scValToNative(result));
+      return await this._readDayConfig(dayId);
     } catch {
       return null;
     }
+  }
+
+  /**
+   * Like `getDayConfig`, but only swallows `DayNotFound` (contract error #3).
+   * Network failures and other contract errors are rethrown unchanged.
+   */
+  async getDayConfigSafe(dayId: number): Promise<DayConfig | null> {
+    try {
+      return await this._readDayConfig(dayId);
+    } catch (error) {
+      if (isDayNotFoundError(error)) return null;
+      throw error;
+    }
+  }
+
+  /** True when `dayId` is published and still open at `nowMs`. */
+  async isDayPlayable(dayId: number, nowMs: number = Date.now()): Promise<boolean> {
+    const config = await this.getDayConfigSafe(dayId);
+    if (!config || !config.published) return false;
+    return nowMs / 1000 <= config.closesAt;
+  }
+
+  private async _readDayConfig(dayId: number): Promise<DayConfig | null> {
+    await this.compat.ensure();
+    const account = new Account(READ_ONLY_SOURCE_KEY, "0");
+    const tx = await buildContractTx({
+      server: this.server,
+      source: account,
+      network: this.options.network,
+      contractId: this.options.contractId,
+      method: "get_day_config",
+      args: [u32(dayId)],
+    });
+    const { simulated } = await simulateAndAssemble({ server: this.server, tx });
+    const result = (simulated as { result?: { retval: xdr.ScVal } }).result?.retval;
+    if (!result) return null;
+    return this._parseDayConfig(scValToNative(result));
   }
 
   /**
