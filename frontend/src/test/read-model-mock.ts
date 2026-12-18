@@ -38,7 +38,7 @@ export interface SessionEntry {
   sessionId: string;
   player: string;
   dayId: number;
-  status: 'InProgress' | 'Finalized' | 'Lost';
+  status: 'InProgress' | 'Finalized' | 'Won' | 'Lost';
   attemptsUsed: number;
   finalized: boolean;
   updatedAt: string;
